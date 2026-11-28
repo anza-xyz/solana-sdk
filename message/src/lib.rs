@@ -33,7 +33,7 @@
 //! more account keys into a transaction than the legacy format. The
 //! [`VersionedMessage`] type is a thin wrapper around either message version.
 //!
-//! [future message format]: https://docs.solanalabs.com/proposals/versioned-transactions
+//! [future message format]: https://docs.anza.xyz/proposals/versioned-transactions
 //!
 //! Despite living in the `solana-program` crate, there is no way to access the
 //! runtime's messages from within a Solana program, and only the legacy message
@@ -119,7 +119,7 @@ pub const MESSAGE_HEADER_LENGTH: usize = 3;
 /// may process them in parallel, in a single [PoH] entry. Transactions that
 /// access the same read-write accounts are processed sequentially.
 ///
-/// [PoH]: https://docs.solanalabs.com/consensus/synchronization
+/// [PoH]: https://docs.anza.xyz/consensus/synchronization
 #[cfg_attr(
     feature = "stable-abi",
     derive(AbiExample, StableAbi, StableAbiSample),

@@ -18,7 +18,7 @@
 //! [`Clock::unix_timestamp`], which is produced by an [oracle derived from the
 //! validator set][oracle].
 //!
-//! [oracle]: https://docs.solanalabs.com/implemented-proposals/validator-timestamp-oracle
+//! [oracle]: https://docs.anza.xyz/implemented-proposals/validator-timestamp-oracle
 //! [SIMD-0525]: https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0525-reduce-slot-times.md
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -225,8 +225,8 @@ pub struct Clock {
     /// the [`timestamp_correction` and `timestamp_bounding`][tsc] features it
     /// is calculated using a [validator timestamp oracle][oracle].
     ///
-    /// [tsc]: https://docs.solanalabs.com/implemented-proposals/bank-timestamp-correction
-    /// [oracle]: https://docs.solanalabs.com/implemented-proposals/validator-timestamp-oracle
+    /// [tsc]: https://docs.anza.xyz/implemented-proposals/bank-timestamp-correction
+    /// [oracle]: https://docs.anza.xyz/implemented-proposals/validator-timestamp-oracle
     pub unix_timestamp: UnixTimestamp,
 }
 

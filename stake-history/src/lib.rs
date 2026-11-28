@@ -1,6 +1,6 @@
 //! A type to hold data for the [`StakeHistory` sysvar][sv].
 //!
-//! [sv]: https://docs.solanalabs.com/runtime/sysvars#stakehistory
+//! [sv]: https://docs.anza.xyz/runtime/sysvars#stakehistory
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(feature = "frozen-abi", feature(min_specialization))]

@@ -1,6 +1,6 @@
 //! Configuration for network [rent].
 //!
-//! [rent]: https://docs.solanalabs.com/implemented-proposals/rent
+//! [rent]: https://docs.anza.xyz/implemented-proposals/rent
 
 #![allow(clippy::arithmetic_side_effects)]
 #![no_std]

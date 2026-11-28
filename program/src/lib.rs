@@ -463,7 +463,7 @@
 //!   - Instruction: [`solana_loader_v2_interface::instruction`](https://docs.rs/solana-loader-v2-interface/latest/solana_loader_v2_interface/instruction/index.html)
 //!   - Invokable by programs? yes
 //!
-//! [lut]: https://docs.solanalabs.com/proposals/versioned-transactions
+//! [lut]: https://docs.anza.xyz/proposals/versioned-transactions
 
 #![allow(incomplete_features)]
 #![cfg_attr(feature = "frozen-abi", feature(specialization))]
