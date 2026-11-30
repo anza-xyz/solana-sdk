@@ -20,8 +20,10 @@ default = []
 # otherwise leave it off because it requires nightly Rust
 # it adds the `AbiExample` api digester (`api_digest`) on top of `stable-abi`
 frozen-abi = ["solana-frozen-abi-macro/frozen-abi", "stable-abi"]
-# the `StableAbi` digester (`abi_digest`) alone, buildable on stable Rust
-stable-abi = ["dep:wincode", "solana-frozen-abi-macro/stable-abi"]
+# the `StableAbi` digester (`abi_digest`) with `wincode` only
+stable-abi-wincode = ["dep:wincode", "solana-frozen-abi-macro/stable-abi"]
+# `stable-abi-wincode` plus the `bincode` re-export for `abi_serializer = "bincode"`
+stable-abi = ["stable-abi-wincode", "dep:bincode"]
 
 [dependencies]
 boxcar = { workspace = true }
@@ -40,7 +42,7 @@ thiserror = { workspace = true }
 [target.'cfg(not(target_os = "solana"))'.dependencies]
 # These dependencies are used only to back `frozen-abi` StableAbi API,
 # to avoid version skew and keep digest computation stable regardless of consumer dependencies.
-bincode = "1.3.3"
+bincode = { version = "1.3.3", optional = true }
 im = { workspace = true, features = ["rayon", "serde"] }
 imbl = { workspace = true, features = ["rayon", "serde"] }
 memmap2 = { workspace = true }
