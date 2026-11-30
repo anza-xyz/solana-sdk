@@ -1244,9 +1244,9 @@ checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -2453,9 +2453,9 @@ dependencies = [
 
 [[package]]
 name = "quinn-udp"
-version = "0.5.15"
+version = "0.5.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35a133f956daabe89a61a685c2649f13d82d5aa4bd5d12d1277e1072a21c0694"
+checksum = "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016"
 dependencies = [
  "cfg_aliases",
  "libc",
@@ -3211,13 +3211,15 @@ dependencies = [
 
 [[package]]
 name = "solana-account-info"
-version = "3.1.1"
+version = "3.2.0"
 dependencies = [
  "bincode",
  "serde_core",
+ "solana-account-info",
  "solana-address",
  "solana-program-error",
  "solana-program-memory",
+ "wincode",
 ]
 
 [[package]]
@@ -3230,7 +3232,7 @@ dependencies = [
 
 [[package]]
 name = "solana-address"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "anyhow",
  "arbitrary",
@@ -3327,7 +3329,7 @@ dependencies = [
 
 [[package]]
 name = "solana-bls-signatures"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "anza-blstrs",
  "base64",
@@ -3521,9 +3523,9 @@ dependencies = [
 
 [[package]]
 name = "solana-ed25519"
-version = "0.2.4"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff4c7caf3fe3d70815869a5838ee45b4d2b009eaacea1790ef3cd9b3c89edbbd"
+checksum = "60c3b53755a74abeaa7f53be4a2c0711b066fef5432d04791bf4066e96c6998a"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.0",
@@ -4050,6 +4052,8 @@ dependencies = [
  "serde_derive",
  "serde_json",
  "serde_with",
+ "solana-frozen-abi",
+ "solana-frozen-abi-macro",
  "solana-nullable",
  "wincode",
 ]
@@ -4150,7 +4154,7 @@ dependencies = [
 
 [[package]]
 name = "solana-program"
-version = "5.2.0"
+version = "6.0.0"
 dependencies = [
  "solana-account-info",
  "solana-big-mod-exp",
@@ -4313,10 +4317,12 @@ dependencies = [
  "bs58",
  "serde",
  "solana-account",
+ "solana-account-info",
  "solana-epoch-info",
  "solana-epoch-rewards-hasher",
  "solana-fee-structure",
  "solana-inflation",
+ "solana-instruction",
  "solana-instructions-sysvar",
  "solana-keypair",
  "solana-message",
@@ -4367,7 +4373,6 @@ dependencies = [
  "console_error_panic_hook",
  "console_log",
  "getrandom 0.3.4",
- "getrandom 0.4.3",
  "js-sys",
  "log",
  "solana-address",
@@ -4859,6 +4864,19 @@ dependencies = [
  "solana-system-interface",
  "solana-vote-interface",
  "test-case",
+ "wincode",
+]
+
+[[package]]
+name = "solana-vote-keys"
+version = "1.0.2"
+dependencies = [
+ "arbitrary",
+ "serde",
+ "serde_derive",
+ "solana-address",
+ "solana-frozen-abi",
+ "solana-frozen-abi-macro",
  "wincode",
 ]
 
@@ -5399,9 +5417,9 @@ dependencies = [
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",

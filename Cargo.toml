@@ -111,6 +111,7 @@ members = [
     "transaction-error",
     "validator-exit",
     "vote-interface",
+    "vote-keys",
     "wincode-varint",
     "zero-copy",
 ]
@@ -225,7 +226,7 @@ sha2 = { version = "0.10.8", default-features = false }
 sha3 = "0.10.8"
 siphasher = "0.3.11"
 solana-account = { path = "account", version = "5.4.0" }
-solana-account-info = { path = "account-info", version = "3.0.0" }
+solana-account-info = { path = "account-info", version = "3.2.0" }
 solana-account-view = { path = "account-view", version = "3.0.0" }
 solana-address = { path = "address", version = "2.8.0" }
 solana-address-lookup-table-interface = { path = "address-lookup-table-interface", version = "4.0.0" }
@@ -240,7 +241,7 @@ solana-commitment-config = { path = "commitment-config", version = "3.0.0" }
 solana-cpi = { path = "cpi", version = "3.0.0" }
 solana-define-syscall = { path = "define-syscall", version = "5.3.0" }
 solana-derivation-path = { path = "derivation-path", version = "3.0.0" }
-solana-ed25519 = { version = "0.2.4", default-features = false, features = ["digest", "precomputed-tables", "rand_core", "zeroize"] }
+solana-ed25519 = { version = "0.3.0", default-features = false, features = ["digest", "precomputed-tables", "zeroize"] }
 solana-epoch-info = { path = "epoch-info", version = "3.0.0" }
 solana-epoch-rewards = { path = "epoch-rewards", version = "3.2.0" }
 solana-epoch-rewards-hasher = { path = "epoch-rewards-hasher", version = "3.0.0" }
@@ -272,7 +273,7 @@ solana-package-metadata-macro = { path = "package-metadata-macro", version = "3.
 solana-packet = { path = "packet", version = "4.4.1" }
 solana-poh-config = { path = "poh-config", version = "3.1.1" }
 solana-presigner = { path = "presigner", version = "4.0.0" }
-solana-program = { path = "program", version = "5.2.0", default-features = false }
+solana-program = { path = "program", version = "6.0.0", default-features = false }
 solana-program-entrypoint = { path = "program-entrypoint", version = "3.0.0" }
 solana-program-error = { path = "program-error", version = "3.0.0" }
 solana-program-log-macro = { path = "program-log-macro", version = "1.1.0" }
