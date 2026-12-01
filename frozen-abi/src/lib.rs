@@ -200,13 +200,15 @@
 //!
 //! ## Building on stable Rust
 //!
-//! The `stable-abi` feature carries `StableAbi`. It needs no unstable Rust features.
+//! The `stable-abi-wincode` feature carries `StableAbi` with the `wincode` serializer. It needs no
+//! unstable Rust features. The `stable-abi` feature adds the `bincode` re-export for
+//! `abi_serializer = "bincode"`.
 //!
 //! The `frozen-abi` feature enables `stable-abi`. It adds the `AbiExample`/`AbiEnumVisitor`
 //! api digester (`api_digest`) on top. That digester specializes blanket impls, so it needs
 //! nightly Rust.
 //!
-//! Enable `stable-abi` alone to digest types on stable Rust. That configuration needs no
+//! Enable `stable-abi-wincode` alone to digest types on stable Rust. That configuration needs no
 //! `#![feature(min_specialization)]` in dependent crates.
 
 #![allow(incomplete_features)]
@@ -227,10 +229,10 @@ extern crate self as solana_frozen_abi;
 pub mod abi_digester;
 #[cfg(feature = "frozen-abi")]
 pub mod abi_example;
-#[cfg(feature = "stable-abi")]
+#[cfg(feature = "stable-abi-wincode")]
 pub mod hash;
 
-#[cfg(all(feature = "stable-abi", not(target_os = "solana")))]
+#[cfg(all(feature = "stable-abi-wincode", not(target_os = "solana")))]
 pub mod stable_abi;
 
 // `crate::hash::Hash` derives `AbiExample` unqualified
@@ -239,4 +241,6 @@ pub mod stable_abi;
 extern crate solana_frozen_abi_macro;
 
 #[cfg(all(feature = "stable-abi", not(target_os = "solana")))]
-pub use {bincode, rand, rand_chacha, wincode};
+pub use bincode;
+#[cfg(all(feature = "stable-abi-wincode", not(target_os = "solana")))]
+pub use {rand, rand_chacha, wincode};
