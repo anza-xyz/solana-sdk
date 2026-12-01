@@ -33,12 +33,11 @@ pub enum CommissionKind {
 #[cfg_attr(
     feature = "stable-abi",
     frozen_abi(
-        abi_digest = "Gfrj3vdfCYcrnQsTh3HawAmQREneuREg7VbYcrjQhGvT",
+        abi_digest = "ARs4Mvh284S2MsLDtqdjpsVH4ZMKgmcccU8xMEGHMz7V",
         abi_serializer = ["bincode", "wincode"]
     ),
     derive(StableAbi, StableAbiSample)
 )]
-#[cfg_attr(feature = "serde", derive(Deserialize, Serialize))]
 #[cfg_attr(feature = "wincode", derive(SchemaWrite, SchemaRead))]
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum VoteInstruction {
@@ -54,6 +53,7 @@ pub enum VoteInstruction {
     /// system program's `CreateAccount` instruction that creates the account
     /// being initialized. Otherwise another party can acquire ownership of the
     /// uninitialized account.
+    #[cfg_attr(feature = "wincode", wincode(tag = 0))]
     InitializeAccount(VoteInit),
 
     /// Authorize a key to send votes or issue a withdrawal
@@ -65,12 +65,10 @@ pub enum VoteInstruction {
     ///
     /// When SIMD-0387 is enabled, the `VoteAuthorize::Voter` variant is
     /// disallowed for any vote accounts whose BLS pubkey is set to `Some`.
+    #[cfg_attr(feature = "wincode", wincode(tag = 1))]
     Authorize(Pubkey, VoteAuthorize),
 
-    /// Formerly `Vote`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedVote,
+    /// Formerly tag 2 was Vote instruction which is no longer supported.
 
     /// Withdraw some amount of funds
     ///
@@ -78,6 +76,7 @@ pub enum VoteInstruction {
     ///   0. `[WRITE]` Vote account to withdraw from
     ///   1. `[WRITE]` Recipient account
     ///   2. `[SIGNER]` Withdraw authority
+    #[cfg_attr(feature = "wincode", wincode(tag = 3))]
     Withdraw(u64),
 
     /// Update the vote account's validator identity (node_pubkey)
@@ -86,6 +85,7 @@ pub enum VoteInstruction {
     ///   0. `[WRITE]` Vote account to be updated with the given authority public key
     ///   1. `[SIGNER]` New validator identity (node_pubkey)
     ///   2. `[SIGNER]` Withdraw authority
+    #[cfg_attr(feature = "wincode", wincode(tag = 4))]
     UpdateValidatorIdentity,
 
     /// Update the commission for the vote account
@@ -93,12 +93,10 @@ pub enum VoteInstruction {
     /// # Account references
     ///   0. `[WRITE]` Vote account to be updated
     ///   1. `[SIGNER]` Withdraw authority
+    #[cfg_attr(feature = "wincode", wincode(tag = 5))]
     UpdateCommission(u8),
 
-    /// Formerly `VoteSwitch`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedVoteSwitch,
+    /// Formerly tag 6 was VoteSwitch instruction which is no longer supported.
 
     /// Authorize a key to send votes or issue a withdrawal
     ///
@@ -113,17 +111,12 @@ pub enum VoteInstruction {
     ///
     /// When SIMD-0387 is enabled, the `VoteAuthorize::Voter` variant is
     /// disallowed for any vote accounts whose BLS pubkey is set to `Some`.
+    #[cfg_attr(feature = "wincode", wincode(tag = 7))]
     AuthorizeChecked(VoteAuthorize),
 
-    /// Formerly `UpdateVoteState`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedUpdateVoteState,
+    /// Formerly tag 8 was UpdateVoteState instruction which is no longer supported.
 
-    /// Formerly `UpdateVoteStateSwitch`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedUpdateVoteStateSwitch,
+    /// Formerly tag 9 was UpdateVoteStateSwitch instruction which is no longer supported.
 
     /// Given that the current Voter or Withdrawer authority is a derived key,
     /// this instruction allows someone who can sign for that derived key's
@@ -137,6 +130,7 @@ pub enum VoteInstruction {
     /// When SIMD-0387 is enabled, the `VoteAuthorize::Voter` variant in
     /// `authorization_type` is disallowed for any vote accounts whose BLS
     /// pubkey is set to `Some`.
+    #[cfg_attr(feature = "wincode", wincode(tag = 10))]
     AuthorizeWithSeed(VoteAuthorizeWithSeedArgs),
 
     /// Given that the current Voter or Withdrawer authority is a derived key,
@@ -155,27 +149,16 @@ pub enum VoteInstruction {
     /// When SIMD-0387 is enabled, the `VoteAuthorize::Voter` variant in
     /// `authorization_type` is disallowed for any vote accounts whose BLS
     /// pubkey is set to `Some`.
+    #[cfg_attr(feature = "wincode", wincode(tag = 11))]
     AuthorizeCheckedWithSeed(VoteAuthorizeCheckedWithSeedArgs),
 
-    /// Formerly `CompactUpdateVoteState`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedCompactUpdateVoteState,
+    /// Formerly tag 12 was CompactUpdateVoteState instruction which is no longer supported.
 
-    /// Formerly `CompactUpdateVoteStateSwitch`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedCompactUpdateVoteStateSwitch,
+    /// Formerly tag 13 was CompactUpdateVoteStateSwitch instruction which is no longer supported.
 
-    /// Formerly `TowerSync`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedTowerSync,
+    /// Formerly tag 14 was TowerSync instruction which is no longer supported.
 
-    /// Formerly `TowerSyncSwitch`; removed after the Alpenglow migration.
-    /// Retained so later variants keep their wire index.
-    #[doc(hidden)]
-    RemovedTowerSyncSwitch,
+    /// Formerly tag 15 was TowerSynceSwitch instruction which is no longer supported.
 
     /// Initialize a vote account with all vote state v4 fields, including
     /// BLS public key and collector accounts.
@@ -197,6 +180,7 @@ pub enum VoteInstruction {
     /// system program's `CreateAccount` instruction that creates the account
     /// being initialized. Otherwise another party can acquire ownership of the
     /// uninitialized account.
+    #[cfg_attr(feature = "wincode", wincode(tag = 16))]
     InitializeAccountV2(VoteInitV2),
 
     /// Update the commission collector for the vote account
@@ -207,6 +191,7 @@ pub enum VoteInstruction {
     ///      a system program owned account. Must be writable to ensure the
     ///      account is not reserved.
     ///   2. `[SIGNER]` Vote account withdraw authority
+    #[cfg_attr(feature = "wincode", wincode(tag = 17))]
     UpdateCommissionCollector(CommissionKind),
 
     /// Update the commission rate in basis points for the specified commission
@@ -215,6 +200,7 @@ pub enum VoteInstruction {
     /// # Account references
     ///   0. `[WRITE]` Vote account to be updated with the new commission
     ///   1. `[SIGNER]` Vote account withdraw authority
+    #[cfg_attr(feature = "wincode", wincode(tag = 18))]
     UpdateCommissionBps {
         commission_bps: u16,
         kind: CommissionKind,
@@ -226,7 +212,135 @@ pub enum VoteInstruction {
     ///   0. `[WRITE]` Vote account to be updated with the deposit
     ///   1. `[SIGNER, WRITE]` Source account for deposit funds
     ///   2. `[]` System program, used to transfer the deposit
+    #[cfg_attr(feature = "wincode", wincode(tag = 19))]
     DepositDelegatorRewards { deposit: u64 },
+}
+
+#[cfg(feature = "serde")]
+mod serde_instruction {
+    use {
+        super::{CommissionKind, Pubkey, VoteAuthorize, VoteInit, VoteInitV2, VoteInstruction},
+        serde::{de::Error, Deserializer, Serializer},
+        serde_derive::{Deserialize, Serialize},
+    };
+
+    // Serde's enum derives use declaration order for bincode's wire indexes.
+    // Keep the reserved variants in Serde's deserialization table to preserve
+    // the later indexes, then reject them when converting to VoteInstruction.
+    #[derive(Deserialize, Serialize)]
+    #[serde(rename = "VoteInstruction")]
+    enum WireInstruction<WithSeed, CheckedWithSeed> {
+        InitializeAccount(VoteInit),
+        Authorize(Pubkey, VoteAuthorize),
+        #[serde(skip_serializing)]
+        ReservedVote,
+        Withdraw(u64),
+        UpdateValidatorIdentity,
+        UpdateCommission(u8),
+        #[serde(skip_serializing)]
+        ReservedVoteSwitch,
+        AuthorizeChecked(VoteAuthorize),
+        #[serde(skip_serializing)]
+        ReservedUpdateVoteState,
+        #[serde(skip_serializing)]
+        ReservedUpdateVoteStateSwitch,
+        AuthorizeWithSeed(WithSeed),
+        AuthorizeCheckedWithSeed(CheckedWithSeed),
+        #[serde(skip_serializing)]
+        ReservedCompactUpdateVoteState,
+        #[serde(skip_serializing)]
+        ReservedCompactUpdateVoteStateSwitch,
+        #[serde(skip_serializing)]
+        ReservedTowerSync,
+        #[serde(skip_serializing)]
+        ReservedTowerSyncSwitch,
+        InitializeAccountV2(VoteInitV2),
+        UpdateCommissionCollector(CommissionKind),
+        UpdateCommissionBps {
+            commission_bps: u16,
+            kind: CommissionKind,
+        },
+        DepositDelegatorRewards {
+            deposit: u64,
+        },
+    }
+
+    impl serde::Serialize for VoteInstruction {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let instruction = match self {
+                Self::InitializeAccount(init) => WireInstruction::InitializeAccount(*init),
+                Self::Authorize(pubkey, authority) => {
+                    WireInstruction::Authorize(*pubkey, *authority)
+                }
+                Self::Withdraw(lamports) => WireInstruction::Withdraw(*lamports),
+                Self::UpdateValidatorIdentity => WireInstruction::UpdateValidatorIdentity,
+                Self::UpdateCommission(commission) => {
+                    WireInstruction::UpdateCommission(*commission)
+                }
+                Self::AuthorizeChecked(authority) => WireInstruction::AuthorizeChecked(*authority),
+                Self::AuthorizeWithSeed(args) => WireInstruction::AuthorizeWithSeed(args),
+                Self::AuthorizeCheckedWithSeed(args) => {
+                    WireInstruction::AuthorizeCheckedWithSeed(args)
+                }
+                Self::InitializeAccountV2(init) => WireInstruction::InitializeAccountV2(*init),
+                Self::UpdateCommissionCollector(kind) => {
+                    WireInstruction::UpdateCommissionCollector(kind.clone())
+                }
+                Self::UpdateCommissionBps {
+                    commission_bps,
+                    kind,
+                } => WireInstruction::UpdateCommissionBps {
+                    commission_bps: *commission_bps,
+                    kind: kind.clone(),
+                },
+                Self::DepositDelegatorRewards { deposit } => {
+                    WireInstruction::DepositDelegatorRewards { deposit: *deposit }
+                }
+            };
+            instruction.serialize(serializer)
+        }
+    }
+
+    impl<'de> serde::Deserialize<'de> for VoteInstruction {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            Ok(match WireInstruction::deserialize(deserializer)? {
+                WireInstruction::InitializeAccount(init) => Self::InitializeAccount(init),
+                WireInstruction::Authorize(pubkey, authority) => Self::Authorize(pubkey, authority),
+                WireInstruction::Withdraw(lamports) => Self::Withdraw(lamports),
+                WireInstruction::UpdateValidatorIdentity => Self::UpdateValidatorIdentity,
+                WireInstruction::UpdateCommission(commission) => Self::UpdateCommission(commission),
+                WireInstruction::AuthorizeChecked(authority) => Self::AuthorizeChecked(authority),
+                WireInstruction::AuthorizeWithSeed(args) => Self::AuthorizeWithSeed(args),
+                WireInstruction::AuthorizeCheckedWithSeed(args) => {
+                    Self::AuthorizeCheckedWithSeed(args)
+                }
+                WireInstruction::InitializeAccountV2(init) => Self::InitializeAccountV2(init),
+                WireInstruction::UpdateCommissionCollector(kind) => {
+                    Self::UpdateCommissionCollector(kind)
+                }
+                WireInstruction::UpdateCommissionBps {
+                    commission_bps,
+                    kind,
+                } => Self::UpdateCommissionBps {
+                    commission_bps,
+                    kind,
+                },
+                WireInstruction::DepositDelegatorRewards { deposit } => {
+                    Self::DepositDelegatorRewards { deposit }
+                }
+                WireInstruction::ReservedVote
+                | WireInstruction::ReservedVoteSwitch
+                | WireInstruction::ReservedUpdateVoteState
+                | WireInstruction::ReservedUpdateVoteStateSwitch
+                | WireInstruction::ReservedCompactUpdateVoteState
+                | WireInstruction::ReservedCompactUpdateVoteStateSwitch
+                | WireInstruction::ReservedTowerSync
+                | WireInstruction::ReservedTowerSyncSwitch => {
+                    return Err(D::Error::custom("reserved vote instruction index"))
+                }
+            })
+        }
+    }
 }
 
 #[cfg(all(feature = "bincode", not(feature = "wincode")))]
@@ -597,22 +711,17 @@ mod tests {
             current_authority_derived_key_seed: String::new(),
         };
 
-        // Indexes 2, 6, 8, 9 and 12-15 are held by placeholders for the
-        // removed tower vote instructions.
+        // Indexes 2, 6, 8, 9 and 12-15 are reserved for the removed tower vote instructions.
         for (ix, expected_index) in [
             (VoteInstruction::InitializeAccount(VoteInit::default()), 0),
             (
                 VoteInstruction::Authorize(Pubkey::default(), VoteAuthorize::Voter),
                 1,
             ),
-            (VoteInstruction::RemovedVote, 2),
             (VoteInstruction::Withdraw(0), 3),
             (VoteInstruction::UpdateValidatorIdentity, 4),
             (VoteInstruction::UpdateCommission(0), 5),
-            (VoteInstruction::RemovedVoteSwitch, 6),
             (VoteInstruction::AuthorizeChecked(VoteAuthorize::Voter), 7),
-            (VoteInstruction::RemovedUpdateVoteState, 8),
-            (VoteInstruction::RemovedUpdateVoteStateSwitch, 9),
             (
                 VoteInstruction::AuthorizeWithSeed(authorize_with_seed_args),
                 10,
@@ -621,10 +730,6 @@ mod tests {
                 VoteInstruction::AuthorizeCheckedWithSeed(authorize_checked_with_seed_args),
                 11,
             ),
-            (VoteInstruction::RemovedCompactUpdateVoteState, 12),
-            (VoteInstruction::RemovedCompactUpdateVoteStateSwitch, 13),
-            (VoteInstruction::RemovedTowerSync, 14),
-            (VoteInstruction::RemovedTowerSyncSwitch, 15),
             (
                 VoteInstruction::InitializeAccountV2(VoteInitV2::default()),
                 16,
@@ -645,10 +750,26 @@ mod tests {
             let bytes = bincode::serialize(&ix).unwrap();
             assert_eq!(
                 u32::from_le_bytes(bytes[..4].try_into().unwrap()),
-                expected_index
+                expected_index,
+                "unexpected wire index for {ix:?}"
             );
+            assert_eq!(bincode::deserialize::<VoteInstruction>(&bytes).unwrap(), ix);
             #[cfg(feature = "wincode")]
-            assert_eq!(wincode::serialize(&ix).unwrap(), bytes);
+            {
+                assert_eq!(wincode::serialize(&ix).unwrap(), bytes);
+                assert_eq!(wincode::deserialize::<VoteInstruction>(&bytes).unwrap(), ix);
+            }
+        }
+    }
+
+    #[test]
+    fn test_reserved_wire_indexes_are_rejected() {
+        for index in [2_u32, 6, 8, 9, 12, 13, 14, 15] {
+            let mut bytes = [0; 256];
+            bytes[..4].copy_from_slice(&index.to_le_bytes());
+            assert!(bincode::deserialize::<VoteInstruction>(&bytes).is_err());
+            #[cfg(feature = "wincode")]
+            assert!(wincode::deserialize::<VoteInstruction>(&bytes).is_err());
         }
     }
 
