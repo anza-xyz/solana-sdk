@@ -2,7 +2,7 @@
 name = "solana-message"
 description = "Solana transaction message types."
 documentation = "https://docs.rs/solana-message"
-version = "6.0.0"
+version = "7.0.0"
 rust-version = { workspace = true }
 authors = { workspace = true }
 repository = { workspace = true }

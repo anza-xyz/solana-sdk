@@ -3967,7 +3967,7 @@ dependencies = [
 
 [[package]]
 name = "solana-message"
-version = "6.0.0"
+version = "7.0.0"
 dependencies = [
  "ahash",
  "anyhow",
@@ -4782,7 +4782,7 @@ version = "3.0.0"
 
 [[package]]
 name = "solana-transaction"
-version = "6.0.0"
+version = "7.0.0"
 dependencies = [
  "anyhow",
  "bincode",
