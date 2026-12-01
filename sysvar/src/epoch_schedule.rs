@@ -9,7 +9,7 @@
 //!
 //! See also the Solana [documentation on the epoch schedule sysvar][sdoc].
 //!
-//! [sdoc]: https://docs.solanalabs.com/runtime/sysvars#epochschedule
+//! [sdoc]: https://docs.anza.xyz/runtime/sysvars#epochschedule
 //!
 //! # Examples
 //!

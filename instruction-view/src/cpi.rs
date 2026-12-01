@@ -743,7 +743,7 @@ pub fn set_return_data(data: &[u8]) {
 ///
 /// For more about return data see the [documentation for the return data proposal][rdp].
 ///
-/// [rdp]: https://docs.solanalabs.com/proposals/return-data
+/// [rdp]: https://docs.anza.xyz/proposals/return-data
 #[inline]
 pub fn get_return_data() -> Option<ReturnData> {
     #[cfg(any(target_os = "solana", target_arch = "bpf"))]

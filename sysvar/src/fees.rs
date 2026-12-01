@@ -12,11 +12,11 @@
 //! proposal][ccf].
 //!
 //! [`getFeeForMessage`]: https://solana.com/docs/rpc/http/getfeeformessage
-//! [ccf]: https://docs.solanalabs.com/proposals/comprehensive-compute-fees
+//! [ccf]: https://docs.anza.xyz/proposals/comprehensive-compute-fees
 //!
 //! See also the Solana [documentation on the fees sysvar][sdoc].
 //!
-//! [sdoc]: https://docs.solanalabs.com/runtime/sysvars#fees
+//! [sdoc]: https://docs.anza.xyz/runtime/sysvars#fees
 
 #![allow(deprecated)]
 

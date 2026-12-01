@@ -9,7 +9,7 @@
 //!
 //! See also the Solana [documentation on the clock sysvar][sdoc].
 //!
-//! [sdoc]: https://docs.solanalabs.com/runtime/sysvars#clock
+//! [sdoc]: https://docs.anza.xyz/runtime/sysvars#clock
 //!
 //! # Examples
 //!

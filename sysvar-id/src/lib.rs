@@ -16,7 +16,7 @@
 //!
 //! For more details see the Solana [documentation on sysvars][sysvardoc].
 //!
-//! [sysvardoc]: https://docs.solanalabs.com/runtime/sysvars
+//! [sysvardoc]: https://docs.anza.xyz/runtime/sysvars
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![no_std]
 
