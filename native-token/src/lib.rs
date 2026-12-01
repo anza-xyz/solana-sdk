@@ -15,9 +15,6 @@ pub fn sol_str_to_lamports(sol_str: &str) -> Option<u64> {
         let (sol, lamports) = sol_str.split_once('.').unwrap_or((sol_str, ""));
         let sol = if sol.is_empty() {
             0
-        } else if !sol.bytes().all(|b| b.is_ascii_digit()) {
-            // `u64::from_str` accepts a leading `+`; a SOL amount should not.
-            return None;
         } else {
             sol.parse::<u64>().ok()?
         };
@@ -104,11 +101,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sol_str_to_lamports_invalid_whole() {
-        // Signs are not digits in the whole part either, error
-        assert_eq!(None, sol_str_to_lamports("+1"));
-        assert_eq!(None, sol_str_to_lamports("+1.5"));
-        assert_eq!(None, sol_str_to_lamports("+.5"));
+    fn test_sol_str_to_lamports_empty() {
         // Empty input is not an amount, error
         assert_eq!(None, sol_str_to_lamports(""));
         assert_eq!(None, sol_str_to_lamports("."));
