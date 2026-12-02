@@ -1,4 +1,6 @@
-use crate::state::{vote_state_1_14_11::VoteState1_14_11, VoteStateV3, VoteStateV4};
+use crate::state::{
+    vote_state_1_14_11::VoteState1_14_11, vote_state_v5::VoteStateV5, VoteStateV3, VoteStateV4,
+};
 #[cfg(test)]
 use arbitrary::{Arbitrary, Unstructured};
 #[cfg(feature = "stable-abi")]
@@ -15,7 +17,7 @@ use {
 #[cfg_attr(
     feature = "stable-abi",
     frozen_abi(
-        abi_digest = "292pqhdmS6k7yrk5pUSQBpiQq1MLHb15pu6oM5WnWcug",
+        abi_digest = "4r6MQienR5KdZB1eZ6aXnUsUwApVS2Pfwz9vyu8zJWqE",
         abi_serializer = ["bincode", "wincode"]
     ),
     derive(StableAbi, StableAbiSample)
@@ -31,6 +33,8 @@ pub enum VoteStateVersions {
     V1_14_11(Box<VoteState1_14_11>),
     V3(Box<VoteStateV3>),
     V4(Box<VoteStateV4>),
+    // An empty v5 variant for compatibility.  This enum does not support v5.
+    V5,
 }
 
 impl VoteStateVersions {
@@ -71,8 +75,10 @@ impl VoteStateVersions {
 
             VoteStateVersions::V3(state) => Ok(*state),
 
-            // Cannot convert V4 to V3.
-            VoteStateVersions::V4(_) => Err(InstructionError::InvalidArgument),
+            // Cannot convert V4 or V5 to V3.
+            VoteStateVersions::V4(_) | VoteStateVersions::V5 => {
+                Err(InstructionError::InvalidArgument)
+            }
         }
     }
 
@@ -117,6 +123,8 @@ impl VoteStateVersions {
             }),
 
             VoteStateVersions::V4(state) => Ok(*state),
+            // Cannot convert V5 to V4.
+            VoteStateVersions::V5 => Err(InstructionError::InvalidArgument),
         }
     }
 
@@ -135,19 +143,22 @@ impl VoteStateVersions {
 
             // As per SIMD-0185, v4 is always initialized.
             VoteStateVersions::V4(_) => false,
+
+            // As per SIMD-0701, v5 is always initialized.
+            VoteStateVersions::V5 => false,
         }
     }
 
     pub fn is_correct_size_and_initialized(data: &[u8]) -> bool {
-        VoteStateV4::is_correct_size_and_initialized(data)
+        VoteStateV5::is_correct_size_and_initialized(data)
+            || VoteStateV4::is_correct_size_and_initialized(data)
             || VoteStateV3::is_correct_size_and_initialized(data)
             || VoteState1_14_11::is_correct_size_and_initialized(data)
     }
 
     /// Deserializes the input buffer directly into the appropriate `VoteStateVersions` variant.
     ///
-    /// V0_23_5 is not supported. All other versions (V1_14_11, V3, V4) are deserialized as-is
-    /// without any version coercion.
+    /// Supports V1_14_11, V3, and V4 without version coercion.
     #[cfg(any(target_os = "solana", feature = "bincode", feature = "wincode"))]
     pub fn deserialize(input: &[u8]) -> Result<Self, InstructionError> {
         use {
@@ -214,7 +225,10 @@ impl Arbitrary<'_> for VoteStateVersions {
 mod tests {
     use {
         super::*,
-        crate::state::{VoteInit, BLS_PUBLIC_KEY_COMPRESSED_SIZE, DEFAULT_PRIOR_VOTERS_OFFSET},
+        crate::state::{
+            vote_state_v5::{VOTE_STATE_V5_DISCRIMINANT, VOTE_STATE_V5_SIZE},
+            VoteInit, VoteInitV2, BLS_PUBLIC_KEY_COMPRESSED_SIZE, DEFAULT_PRIOR_VOTERS_OFFSET,
+        },
         rand::Rng,
         solana_clock::Clock,
     };
@@ -328,6 +342,30 @@ mod tests {
     }
 
     #[test]
+    fn test_v5_account_recognition_and_legacy_deserialization() {
+        assert!(!VoteStateVersions::V5.is_uninitialized());
+        let mut data = [0; VOTE_STATE_V5_SIZE];
+        assert!(!VoteStateVersions::is_correct_size_and_initialized(&data));
+
+        let state = VoteStateV5::new(
+            &VoteInitV2::default(),
+            Pubkey::default(),
+            Pubkey::default(),
+            &Clock::default(),
+        );
+        state.write_account_data(&mut data).unwrap();
+        assert_eq!(&data[..4], &VOTE_STATE_V5_DISCRIMINANT.to_le_bytes());
+        assert!(VoteStateVersions::is_correct_size_and_initialized(&data));
+        assert!(!VoteStateVersions::is_correct_size_and_initialized(
+            &data[..VOTE_STATE_V5_SIZE - 1]
+        ));
+        assert_eq!(
+            VoteStateVersions::deserialize(&data),
+            Err(InstructionError::InvalidAccountData)
+        );
+    }
+
+    #[test]
     fn test_vote_state_version_conversion_bls_pubkey() {
         let vote_pubkey = Pubkey::new_unique();
 
@@ -359,13 +397,6 @@ mod tests {
         let mut buf = vec![0u8; VoteStateV3::size_of()];
 
         // Tag 0 (V0_23_5 — explicitly rejected).
-        assert_eq!(
-            VoteStateVersions::deserialize(&buf),
-            Err(InstructionError::InvalidAccountData)
-        );
-
-        // Tag 4 (unknown).
-        buf[..4].copy_from_slice(&4u32.to_le_bytes());
         assert_eq!(
             VoteStateVersions::deserialize(&buf),
             Err(InstructionError::InvalidAccountData)
