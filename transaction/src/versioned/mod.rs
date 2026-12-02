@@ -547,7 +547,7 @@ mod tests {
             v0::Message as MessageV0,
             v1::{
                 Message, TransactionConfig, WireInstructionHeader, FIXED_HEADER_SIZE,
-                MAX_TRANSACTION_SIZE, SIGNATURE_SIZE,
+                SIGNATURE_SIZE,
             },
             Message as LegacyMessage, MessageHeader,
         },
@@ -1112,11 +1112,12 @@ mod tests {
         });
     }
 
-    #[test_case(0 ; "at max size")]
-    #[test_case(1 ; "over by one")]
+    #[test_case(4097 ; "over 4 KiB")]
+    #[test_case(8193 ; "over 8 KiB")]
     #[allow(clippy::arithmetic_side_effects)]
-    fn v1_transaction_serialization(delta: usize) {
-        // Calculate exact max data size for a transaction at the limit:
+    fn v1_transaction_serialization(transaction_size: usize) {
+        // Calculate the instruction data size for a transaction of exactly
+        // `transaction_size` bytes:
         // - 1 signature
         // - Fixed header (version + MessageHeader + config mask + lifetime + num_ix + num_addr)
         // - 2 addresses
@@ -1134,10 +1135,7 @@ mod tests {
             + size_of::<WireInstructionHeader>()
             + NUM_INSTRUCTION_ACCOUNTS;
 
-        // adds `delta` bytes to the instruction data to test both at max size
-        // and over by one byte scenarios.
-        let max_data_size = MAX_TRANSACTION_SIZE - overhead + delta;
-        let data = vec![0u8; max_data_size];
+        let data = vec![0u8; transaction_size - overhead];
 
         let message = Message {
             header: MessageHeader {
@@ -1162,18 +1160,7 @@ mod tests {
 
         let serialized = wincode::serialize(&v1_tx).unwrap();
 
-        match delta {
-            0 => assert_eq!(
-                serialized.len(),
-                MAX_TRANSACTION_SIZE,
-                "Transaction should be exactly at max size"
-            ),
-            d => assert_eq!(
-                serialized.len(),
-                MAX_TRANSACTION_SIZE + d,
-                "Transaction should be over by {d} byte(s)"
-            ),
-        }
+        assert_eq!(serialized.len(), transaction_size);
 
         let deserialized = wincode::deserialize(&serialized).unwrap();
 

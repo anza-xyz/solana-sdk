@@ -24,6 +24,10 @@ pub struct WireInstructionHeader {
 pub const V1_PREFIX: u8 = MESSAGE_VERSION_PREFIX | 1;
 
 /// Maximum transaction size for V1 format in bytes.
+#[deprecated(
+    since = "6.1.0",
+    note = "Not enforced by this crate; the v1 transaction size limit is a protocol limit defined by validators"
+)]
 pub const MAX_TRANSACTION_SIZE: usize = 4096;
 
 /// Default heap size in bytes when not specified.
