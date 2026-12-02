@@ -23,7 +23,7 @@ stable-abi = [
     "dep:solana-frozen-abi-macro",
     "serde",
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
 ]
 wincode = ["dep:solana-instruction", "dep:solana-sdk-ids", "dep:wincode"]
 
@@ -48,6 +48,7 @@ hex = { workspace = true }
 rand = "0.10"  # k256 uses rand_core v0.10, while the workspace rand is on v0.9
 solana-account-info = { workspace = true }
 solana-example-mocks = { path = "../example-mocks" }
+solana-frozen-abi = { workspace = true, features = ["stable-abi"] }
 solana-instruction = { workspace = true }
 solana-instructions-sysvar = { workspace = true }
 solana-msg = { workspace = true, features = ["std"] }

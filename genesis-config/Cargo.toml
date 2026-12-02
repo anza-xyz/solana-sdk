@@ -56,7 +56,7 @@ stable-abi = [
     "solana-pubkey/stable-abi",
     "solana-rent/stable-abi",
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
 ]
 wincode = [
     "dep:wincode",
@@ -98,6 +98,7 @@ solana-time-utils = { workspace = true }
 wincode = { workspace = true, optional = true }
 
 [dev-dependencies]
+solana-frozen-abi = { workspace = true, features = ["stable-abi"] }
 solana-genesis-config = { path = ".", features = ["serde", "wincode"] }
 solana-pubkey = { workspace = true, features = ["rand"] }
 

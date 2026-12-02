@@ -31,7 +31,7 @@ stable-abi = [
     "serde",
     "wincode",
     "solana-address/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
     "solana-frozen-abi-macro/stable-abi",
 ]
 serde = ["dep:serde", "dep:serde_derive", "solana-address/serde"]
@@ -45,6 +45,9 @@ solana-address = { workspace = true }
 solana-frozen-abi = { workspace = true, optional = true }
 solana-frozen-abi-macro = { workspace = true, optional = true }
 wincode = { workspace = true, optional = true }
+
+[dev-dependencies]
+solana-frozen-abi = { workspace = true, features = ["stable-abi"] }
 
 [lints]
 workspace = true

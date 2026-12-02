@@ -35,7 +35,7 @@ stable-abi = [
     "std",
     "wincode",
     "solana-address/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
     "solana-frozen-abi-macro/stable-abi",
 ]
 rand = ["dep:rand", "solana-address/rand"]

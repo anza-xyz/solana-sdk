@@ -18,7 +18,7 @@ bytemuck = ["dep:bytemuck"]
 borsh = ["dep:borsh"]
 serde = ["dep:serde"]
 serde-with = ["serde", "dep:serde_with"]
-stable-abi = ["solana-frozen-abi-macro/stable-abi", "solana-frozen-abi/stable-abi"]
+stable-abi = ["solana-frozen-abi-macro/stable-abi", "solana-frozen-abi/stable-abi-wincode"]
 wincode = ["dep:wincode"]
 
 [dependencies]
