@@ -32,7 +32,7 @@ stable-abi = [
     "serde",
     "solana-address/stable-abi",
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
     "solana-hash/stable-abi",
 ]
 serde = [
@@ -78,6 +78,7 @@ proptest = { workspace = true }
 serde_json = { workspace = true }
 solana-address-lookup-table-interface = { workspace = true, features = ["wincode", "bytemuck"] }
 solana-example-mocks = { path = "../example-mocks" }
+solana-frozen-abi = { workspace = true, features = ["stable-abi"] }
 solana-hash = { workspace = true, features = ["atomic"] }
 solana-instruction = { workspace = true, features = ["borsh"] }
 solana-instruction-error = { workspace = true }
