@@ -232,7 +232,7 @@ pub enum VoteInstruction {
     ///
     /// # Account references
     ///   0. `[WRITE]` Vote account to be updated with the new location
-    ///   1. `[SIGNER]` Vote account withdraw authority
+    ///   1. `[SIGNER]` Authorized voter
     UpdateLocation { x: i32, y: i32, z: i32 },
 }
 
@@ -648,6 +648,7 @@ mod tests {
                 18,
             ),
             (VoteInstruction::DepositDelegatorRewards { deposit: 0 }, 19),
+            (VoteInstruction::UpdateLocation { x: 0, y: 0, z: 0 }, 20),
         ] {
             let bytes = bincode::serialize(&ix).unwrap();
             assert_eq!(
