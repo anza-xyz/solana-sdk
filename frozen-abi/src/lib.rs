@@ -125,14 +125,15 @@
 //!    }
 //! ```
 //!
-//! For `wincode`-based types, add `abi_serializer = "wincode"` to `#[frozen_abi(...)]`.
+//! The ABI is digested with `wincode` by default. For `bincode`-based types, add
+//! `abi_serializer = "bincode"` to `#[frozen_abi(...)]`. That also requires `solana-frozen-abi`
+//! to be built with `bincode` support, so enable the feature that provides it.
 //!
 //! ```rust,ignore
 //! #[derive(StableAbi, StableAbiSample, wincode::SchemaWrite, wincode::SchemaRead)]
 //! #[frozen_abi(
 //!     api_digest = "...",
 //!     abi_digest = "...",
-//!     abi_serializer = "wincode",
 //! )]
 //! struct MyWincodeType {
 //!     a: u64,
