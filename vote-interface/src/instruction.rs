@@ -33,7 +33,7 @@ pub enum CommissionKind {
 #[cfg_attr(
     feature = "stable-abi",
     frozen_abi(
-        abi_digest = "Gfrj3vdfCYcrnQsTh3HawAmQREneuREg7VbYcrjQhGvT",
+        abi_digest = "9ez1GaXDf8tyJi3kMd7jKqp6cYWV3EEd1ar4zHUJ4Hrj",
         abi_serializer = ["bincode", "wincode"]
     ),
     derive(StableAbi, StableAbiSample)
@@ -227,6 +227,13 @@ pub enum VoteInstruction {
     ///   1. `[SIGNER, WRITE]` Source account for deposit funds
     ///   2. `[]` System program, used to transfer the deposit
     DepositDelegatorRewards { deposit: u64 },
+
+    /// Updates location of the validator.
+    ///
+    /// # Account references
+    ///   0. `[WRITE]` Vote account to be updated with the new location
+    ///   1. `[SIGNER]` Authorized voter
+    UpdateLocation { x: i32, y: i32, z: i32 },
 }
 
 #[cfg(all(feature = "bincode", not(feature = "wincode")))]
@@ -641,6 +648,7 @@ mod tests {
                 18,
             ),
             (VoteInstruction::DepositDelegatorRewards { deposit: 0 }, 19),
+            (VoteInstruction::UpdateLocation { x: 0, y: 0, z: 0 }, 20),
         ] {
             let bytes = bincode::serialize(&ix).unwrap();
             assert_eq!(
