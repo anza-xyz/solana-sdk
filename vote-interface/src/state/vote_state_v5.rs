@@ -837,6 +837,57 @@ mod tests {
         Location::new(-6_378_137, 0, 0).unwrap()
     }
 
+    // Reference vectors from SIMD-0674.
+    #[test]
+    fn location_accepts_reference_coordinates() {
+        for (x, y, z) in [
+            (4_051_542, 618_526, 4_870_645),    // Frankfurt
+            (3_977_778, 0, 4_969_055),          // London
+            (1_333_729, -4_654_333, 4_138_065), // New York
+            (-3_955_214, 3_355_452, 3_699_409), // Tokyo
+        ] {
+            let location = Location::new(x, y, z).unwrap();
+            assert_eq!((location.x(), location.y(), location.z()), (x, y, z));
+        }
+    }
+
+    #[test]
+    fn location_enforces_coordinate_bounds() {
+        assert!(Location::new(6_378_138, 0, 0).is_ok());
+        assert!(Location::new(0, -6_378_138, 0).is_ok());
+
+        for (x, y, z) in [
+            (6_378_139, 0, 0),
+            (0, -6_378_139, 0),
+            (0, 0, i32::MIN),
+            (0, 0, i32::MAX),
+        ] {
+            assert_eq!(
+                Location::new(x, y, z),
+                Err(InstructionError::InvalidArgument),
+                "coordinates ({x}, {y}, {z})"
+            );
+        }
+    }
+
+    #[test]
+    fn location_enforces_surface_tolerance() {
+        assert!(Location::new(4_875_666, 4_113_547, 2).is_ok()); // Upper limit
+        assert!(Location::new(4_846_432, 4_144_873, 4).is_ok()); // Lower limit
+
+        for (x, y, z) in [
+            (4_719_095, 4_292_264, 7),  // One above the upper limit
+            (4_554_754, 4_463_417, 19), // One below the lower limit
+            (0, 0, 0),
+        ] {
+            assert_eq!(
+                Location::new(x, y, z),
+                Err(InstructionError::InvalidArgument),
+                "coordinates ({x}, {y}, {z})"
+            );
+        }
+    }
+
     #[repr(C, align(8))]
     struct Aligned([u8; VOTE_STATE_V5_SIZE + 8]);
 
