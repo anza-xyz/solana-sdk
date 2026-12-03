@@ -6,7 +6,7 @@ use {
     super::BLS_PUBLIC_KEY_COMPRESSED_SIZE,
     crate::{
         error::VoteError,
-        state::{BlockTimestamp, VoteInitV2},
+        state::{BlockTimestamp, VoteInitV2, VoteStateV4},
     },
     solana_clock::{Clock, Epoch, Slot},
     solana_instruction_error::InstructionError,
@@ -190,6 +190,89 @@ impl VoteStateV5 {
             rank: MaybeNull::default(),
             padding: [0; 6],
         }
+    }
+
+    pub fn from_v4(
+        clock: &Clock,
+        vote_state_v4: VoteStateV4,
+        location: Location,
+    ) -> Result<Self, InstructionError> {
+        let bls_pubkey_compressed = vote_state_v4
+            .bls_pubkey_compressed
+            .ok_or(InstructionError::InvalidAccountData)?;
+
+        let mut inflation_rewards_commission_bps = [Commission::new(0); MAX_COMMISSION_CHANGES];
+        inflation_rewards_commission_bps[0] =
+            Commission::new(vote_state_v4.inflation_rewards_commission_bps);
+        let mut block_revenue_commission_bps = [Commission::new(0); MAX_COMMISSION_CHANGES];
+        block_revenue_commission_bps[0] =
+            Commission::new(vote_state_v4.block_revenue_commission_bps);
+
+        let commission_epoch = clock.epoch.saturating_add(2);
+        let mut inflation_rewards_commission_bps_epochs = [0; MAX_COMMISSION_CHANGES];
+        inflation_rewards_commission_bps_epochs[0] = commission_epoch;
+        let mut block_revenue_commission_bps_epochs = [0; MAX_COMMISSION_CHANGES];
+        block_revenue_commission_bps_epochs[0] = commission_epoch;
+
+        let authorized_voters_len = vote_state_v4.authorized_voters.len();
+        if authorized_voters_len > MAX_AUTHORIZED_VOTERS {
+            return Err(InstructionError::InvalidArgument);
+        }
+        let mut authorized_voters = [AuthorizedVoter::default(); MAX_AUTHORIZED_VOTERS];
+        for (entry, (&epoch, &pubkey)) in authorized_voters
+            .iter_mut()
+            .zip(vote_state_v4.authorized_voters.iter())
+        {
+            *entry = AuthorizedVoter { epoch, pubkey };
+        }
+
+        let credits = &vote_state_v4.epoch_credits;
+        let recent_credits = &credits[credits.len().saturating_sub(MAX_ACCUMULATED_LAMPORTS)..];
+        let mut accumulated_lamports = [AccumulatedLamports::default(); MAX_ACCUMULATED_LAMPORTS];
+        for (entry, &(epoch, lamports, prev_lamports)) in
+            accumulated_lamports.iter_mut().zip(recent_credits)
+        {
+            *entry = AccumulatedLamports {
+                epoch,
+                lamports,
+                prev_lamports,
+            };
+        }
+
+        let latest_vote = vote_state_v4
+            .votes
+            .back()
+            .map_or(NullableSlot::NONE, |vote| NullableSlot(vote.slot()));
+        let root_slot = vote_state_v4
+            .root_slot
+            .map_or(NullableSlot::NONE, NullableSlot);
+
+        Ok(Self {
+            discriminant: VOTE_STATE_V5_DISCRIMINANT,
+            node_pubkey: vote_state_v4.node_pubkey,
+            authorized_withdrawer: vote_state_v4.authorized_withdrawer,
+            inflation_rewards_collector: vote_state_v4.inflation_rewards_collector,
+            block_revenue_collector: vote_state_v4.block_revenue_collector,
+            location,
+            pending_delegator_rewards: vote_state_v4.pending_delegator_rewards,
+            inflation_rewards_commission_bps_len: 1,
+            block_revenue_commission_bps_len: 1,
+            inflation_rewards_commission_bps_epochs,
+            inflation_rewards_commission_bps,
+            block_revenue_commission_bps_epochs,
+            block_revenue_commission_bps,
+            bls_pubkey_compressed,
+            latest_vote: latest_vote.into(),
+            root_slot: root_slot.into(),
+            authorized_voters_len: authorized_voters_len as u32,
+            accumulated_lamports_len: recent_credits.len() as u32,
+            authorized_voters,
+            accumulated_lamports,
+            last_timestamp: vote_state_v4.last_timestamp,
+            rank_epoch: MaybeNull::default(),
+            rank: MaybeNull::default(),
+            padding: [0; 6],
+        })
     }
 
     pub fn last_timestamp(&self) -> Option<&BlockTimestamp> {
@@ -748,7 +831,11 @@ const _: () = {
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects)]
 mod tests {
-    use {super::*, bytemuck::Pod};
+    use {super::*, crate::state::Lockout, bytemuck::Pod};
+
+    fn test_location() -> Location {
+        Location::new(-6_378_137, 0, 0).unwrap()
+    }
 
     #[repr(C, align(8))]
     struct Aligned([u8; VOTE_STATE_V5_SIZE + 8]);
@@ -791,11 +878,13 @@ mod tests {
             epoch,
             ..Clock::default()
         };
+        let location = test_location();
         let state = VoteStateV5::new(
             &vote_init,
             Pubkey::new_unique(),
             Pubkey::new_unique(),
             &clock,
+            location,
         );
         let mut storage = Aligned([0xff; VOTE_STATE_V5_SIZE + 8]);
         let buf = &mut storage.0[..VOTE_STATE_V5_SIZE];
@@ -803,10 +892,12 @@ mod tests {
         assert_eq!(
             &buf[offset_of!(VoteStateV5, location)
                 ..offset_of!(VoteStateV5, pending_delegator_rewards)],
-            &[0; 12]
+            [location.x, location.y, location.z]
+                .map(i32::to_le_bytes)
+                .as_flattened()
         );
         let state = VoteStateV5::from_account_data_ref(buf).unwrap();
-        assert_eq!(state.location, [0; 12]);
+        assert_eq!(state.location, location);
         assert_eq!(state.rank_epoch.get(), None);
         assert_eq!(state.rank.get(), None);
         assert_eq!(
@@ -831,6 +922,134 @@ mod tests {
                 epoch,
                 pubkey: vote_init.authorized_voter,
             }]
+        );
+    }
+
+    #[test]
+    fn from_v4_preserves_vote_account_state() {
+        let location = test_location();
+        let clock = Clock {
+            epoch: 42,
+            ..Clock::default()
+        };
+        let mut v4 = VoteStateV4 {
+            node_pubkey: Pubkey::new_unique(),
+            authorized_withdrawer: Pubkey::new_unique(),
+            inflation_rewards_collector: Pubkey::new_unique(),
+            block_revenue_collector: Pubkey::new_unique(),
+            inflation_rewards_commission_bps: 123,
+            block_revenue_commission_bps: 456,
+            pending_delegator_rewards: 789,
+            bls_pubkey_compressed: Some([42; BLS_PUBLIC_KEY_COMPRESSED_SIZE]),
+            votes: [Lockout::new(71).into(), Lockout::new(75).into()].into(),
+            root_slot: Some(70),
+            epoch_credits: vec![
+                (36, 1, 0),
+                (37, 4, 1),
+                (38, 7, 4),
+                (39, 9, 7),
+                (u64::MAX, u64::MAX, u64::MAX),
+                (40, 15, 9),
+                (41, 23, 15),
+            ],
+            last_timestamp: BlockTimestamp {
+                slot: 75,
+                timestamp: 1234,
+            },
+            ..VoteStateV4::default()
+        };
+        let voters = [41, 42, 43, 44].map(|epoch| AuthorizedVoter {
+            epoch,
+            pubkey: Pubkey::new_unique(),
+        });
+        for voter in voters.iter().rev() {
+            v4.authorized_voters.insert(voter.epoch, voter.pubkey);
+        }
+
+        let v5 = VoteStateV5::from_v4(&clock, v4.clone(), location).unwrap();
+        assert_eq!(v5.node_pubkey, v4.node_pubkey);
+        assert_eq!(v5.authorized_withdrawer, v4.authorized_withdrawer);
+        assert_eq!(
+            v5.inflation_rewards_collector,
+            v4.inflation_rewards_collector
+        );
+        assert_eq!(v5.block_revenue_collector, v4.block_revenue_collector);
+        assert_eq!(v5.location, location);
+        assert_eq!(v5.pending_delegator_rewards, v4.pending_delegator_rewards);
+        assert_eq!(Some(v5.bls_pubkey_compressed), v4.bls_pubkey_compressed);
+        assert_eq!(v5.latest_vote.get(), Some(NullableSlot(75)));
+        assert_eq!(v5.root_slot.get(), Some(NullableSlot(70)));
+        assert_eq!(v5.last_timestamp(), Some(&v4.last_timestamp));
+        assert_eq!(v5.authorized_voters_ref().unwrap().entries(), &voters);
+        assert_eq!(v5.rank_epoch.get(), None);
+        assert_eq!(v5.rank.get(), None);
+
+        let inflation = v5.inflation_rewards_commission_ref().unwrap();
+        assert_eq!(inflation.epochs(), &[44]);
+        assert_eq!(inflation.bps(), &[Commission::new(123)]);
+        let block_revenue = v5.block_revenue_commission_ref().unwrap();
+        assert_eq!(block_revenue.epochs(), &[44]);
+        assert_eq!(block_revenue.bps(), &[Commission::new(456)]);
+
+        let recent_credits = v5.accumulated_lamports_ref().unwrap();
+        assert_eq!(
+            recent_credits.entries(),
+            &[
+                (38, 7, 4),
+                (39, 9, 7),
+                (u64::MAX, u64::MAX, u64::MAX),
+                (40, 15, 9),
+                (41, 23, 15),
+            ]
+            .map(|(epoch, lamports, prev_lamports)| AccumulatedLamports {
+                epoch,
+                lamports,
+                prev_lamports,
+            })
+        );
+        assert_state_round_trips(&v5);
+    }
+
+    #[test]
+    fn from_v4_converts_single_voter_with_no_vote_history() {
+        let voter = AuthorizedVoter {
+            epoch: 41,
+            pubkey: Pubkey::new_unique(),
+        };
+        let mut v4 = VoteStateV4 {
+            bls_pubkey_compressed: Some([42; BLS_PUBLIC_KEY_COMPRESSED_SIZE]),
+            ..VoteStateV4::default()
+        };
+        v4.authorized_voters.insert(voter.epoch, voter.pubkey);
+
+        let v5 = VoteStateV5::from_v4(&Clock::default(), v4, test_location()).unwrap();
+        assert_eq!(v5.authorized_voters_ref().unwrap().entries(), &[voter]);
+        assert!(v5.accumulated_lamports_ref().unwrap().entries().is_empty());
+        assert_eq!(v5.latest_vote.get(), None);
+        assert_eq!(v5.root_slot.get(), None);
+        assert_eq!(v5.last_timestamp(), Some(&BlockTimestamp::default()));
+        assert_state_round_trips(&v5);
+    }
+
+    #[test]
+    fn from_v4_rejects_invalid_inputs() {
+        let clock = Clock::default();
+        let location = test_location();
+        let mut v4 = VoteStateV4::default();
+        v4.authorized_voters.insert(0, Pubkey::new_unique());
+        assert_eq!(
+            VoteStateV5::from_v4(&clock, v4.clone(), location),
+            Err(InstructionError::InvalidAccountData)
+        );
+
+        v4.bls_pubkey_compressed = Some([42; BLS_PUBLIC_KEY_COMPRESSED_SIZE]);
+
+        for epoch in 1..=MAX_AUTHORIZED_VOTERS as Epoch {
+            v4.authorized_voters.insert(epoch, Pubkey::new_unique());
+        }
+        assert_eq!(
+            VoteStateV5::from_v4(&clock, v4, location),
+            Err(InstructionError::InvalidArgument)
         );
     }
 
@@ -1066,6 +1285,7 @@ mod tests {
                 Pubkey::default(),
                 Pubkey::default(),
                 &Clock::default(),
+                test_location(),
             );
             let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
             let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
@@ -1185,6 +1405,7 @@ mod tests {
             Pubkey::default(),
             Pubkey::default(),
             &Clock::default(),
+            test_location(),
         );
         for (inflation, len_offset, epochs_offset, bps_offset) in [
             (
@@ -1256,6 +1477,7 @@ mod tests {
                     epoch: 10,
                     ..Clock::default()
                 },
+                test_location(),
             );
             let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
             let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
@@ -1631,6 +1853,7 @@ mod tests {
             Pubkey::default(),
             Pubkey::default(),
             &Clock::default(),
+            test_location(),
         );
         let original = state.clone();
         type RewardHistory = [(Epoch, u64, u64)];
@@ -1709,6 +1932,7 @@ mod tests {
                 Pubkey::default(),
                 Pubkey::default(),
                 &Clock::default(),
+                test_location(),
             );
             let mut history = state.accumulated_lamports_mut().unwrap();
             history.update(6, 90).unwrap();
