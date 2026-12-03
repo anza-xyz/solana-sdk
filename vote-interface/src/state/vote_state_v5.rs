@@ -57,8 +57,8 @@ pub struct VoteStateV5 {
     pub inflation_rewards_collector: Pubkey,
     /// The collector account for block revenue.
     pub block_revenue_collector: Pubkey,
-    /// Reserved for future Location support. Must remain zero.
-    pub location: [u8; 12],
+    /// Location of the validator based on [SIMD](https://github.com/solana-foundation/solana-improvement-documents/pull/674).
+    pub location: Location,
     /// Reward amount pending distribution to stake delegators.
     pub pending_delegator_rewards: u64,
     /// Number of entries in `inflation_rewards_commission_bps_epochs` and
@@ -148,6 +148,7 @@ impl VoteStateV5 {
         inflation_rewards_collector: Pubkey,
         block_revenue_collector: Pubkey,
         clock: &Clock,
+        location: Location,
     ) -> Self {
         let mut inflation_rewards_commission_bps = [Commission::new(0); MAX_COMMISSION_CHANGES];
         inflation_rewards_commission_bps[0] =
@@ -169,7 +170,7 @@ impl VoteStateV5 {
             authorized_withdrawer: vote_init.authorized_withdrawer,
             inflation_rewards_collector,
             block_revenue_collector,
-            location: [0; 12],
+            location,
             pending_delegator_rewards: 0,
             inflation_rewards_commission_bps_len: 1,
             block_revenue_commission_bps_len: 1,
@@ -358,6 +359,53 @@ pub struct AccumulatedLamports {
 impl AccumulatedLamports {
     fn is_alpenglow_migration_marker(&self) -> bool {
         self.epoch == u64::MAX && self.lamports == u64::MAX && self.prev_lamports == u64::MAX
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
+#[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
+#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+pub struct Location {
+    x: i32,
+    y: i32,
+    z: i32,
+}
+
+impl Location {
+    #[allow(clippy::arithmetic_side_effects)]
+    pub fn new(x: i32, y: i32, z: i32) -> Result<Self, InstructionError> {
+        const COORD_MAX: i32 = 6_378_138;
+        const SURFACE_DIST2: u64 = 40_680_631_590_769;
+        const FLATTENING_CORRECTION: u64 = 442;
+        const SURFACE_TOLERANCE: u64 = 12_756_274_000;
+
+        let in_range = |c: i32| (-COORD_MAX..=COORD_MAX).contains(&c);
+        if !(in_range(x) && in_range(y) && in_range(z)) {
+            return Err(InstructionError::InvalidAccountData);
+        }
+        let square = |c: i32| (c as i64 * c as i64) as u64;
+        let z2 = square(z);
+        let dist2 = square(x) + square(y) + z2 + ((FLATTENING_CORRECTION * z2) >> 16);
+        if (SURFACE_DIST2 - SURFACE_TOLERANCE..=SURFACE_DIST2 + SURFACE_TOLERANCE).contains(&dist2)
+        {
+            Ok(Self { x, y, z })
+        } else {
+            Err(InstructionError::InvalidAccountData)
+        }
+    }
+
+    pub fn x(&self) -> i32 {
+        self.x
+    }
+
+    pub fn y(&self) -> i32 {
+        self.y
+    }
+
+    pub fn z(&self) -> i32 {
+        self.z
     }
 }
 
