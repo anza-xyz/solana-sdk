@@ -643,6 +643,14 @@ macro_rules! impl_log_for_slice {
                     buffer.get_unchecked_mut(offset).write(b']');
                 }
                 offset += 1;
+            } else {
+                // No space for the closing bracket.
+                //
+                // SAFETY: the buffer is checked to be non-empty and the `length`
+                // represents the buffer length.
+                unsafe {
+                    buffer.get_unchecked_mut(length - 1).write(TRUNCATED);
+                }
             }
 
             offset
