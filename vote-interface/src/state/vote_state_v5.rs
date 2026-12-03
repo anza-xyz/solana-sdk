@@ -216,7 +216,7 @@ impl VoteStateV5 {
 
         let authorized_voters_len = vote_state_v4.authorized_voters.len();
         if authorized_voters_len > MAX_AUTHORIZED_VOTERS {
-            return Err(InstructionError::InvalidArgument);
+            return Err(InstructionError::InvalidAccountData);
         }
         let mut authorized_voters = [AuthorizedVoter::default(); MAX_AUTHORIZED_VOTERS];
         for (entry, (&epoch, &pubkey)) in authorized_voters
@@ -466,7 +466,7 @@ impl Location {
 
         let in_range = |c: i32| (-COORD_MAX..=COORD_MAX).contains(&c);
         if !(in_range(x) && in_range(y) && in_range(z)) {
-            return Err(InstructionError::InvalidAccountData);
+            return Err(InstructionError::InvalidArgument);
         }
         let square = |c: i32| (c as i64 * c as i64) as u64;
         let z2 = square(z);
@@ -475,7 +475,7 @@ impl Location {
         {
             Ok(Self { x, y, z })
         } else {
-            Err(InstructionError::InvalidAccountData)
+            Err(InstructionError::InvalidArgument)
         }
     }
 
@@ -1049,7 +1049,7 @@ mod tests {
         }
         assert_eq!(
             VoteStateV5::from_v4(&clock, v4, location),
-            Err(InstructionError::InvalidArgument)
+            Err(InstructionError::InvalidAccountData)
         );
     }
 
