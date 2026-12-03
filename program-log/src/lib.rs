@@ -242,6 +242,17 @@ mod tests {
         logger.append(&[123, 456]);
 
         assert!(&*logger == "[12@".as_bytes());
+
+        // No room left for the closing bracket.
+        let mut logger = Logger::<9>::default();
+        logger.append(&[123, 456]);
+
+        assert!(&*logger == "[123, 45@".as_bytes());
+
+        let mut logger = Logger::<4>::default();
+        logger.append(&[123]);
+
+        assert!(&*logger == "[12@".as_bytes());
     }
 
     #[test]
