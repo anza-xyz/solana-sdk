@@ -183,47 +183,19 @@ impl TryFrom<&str> for Address {
 }
 
 /// Check whether the given bytes represent a valid curve point.
+///
+/// Returns `false` if `bytes` is not exactly [`ADDRESS_BYTES`] long.
 #[cfg(any(feature = "curve25519", feature = "syscalls"))]
+#[deprecated(
+    since = "2.10.0",
+    note = "Use `Address::is_on_curve` instead, which does not need a length check"
+)]
 #[inline(always)]
 pub fn bytes_are_curve_point<T: AsRef<[u8]>>(bytes: T) -> bool {
-    #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
-    {
-        #[cfg(feature = "curve25519")]
-        {
-            let Ok(compressed_edwards_y) =
-                solana_ed25519::edwards::CompressedEdwardsY::from_slice(bytes.as_ref())
-            else {
-                return false;
-            };
-            compressed_edwards_y.is_valid_vartime()
-        }
-
-        #[cfg(not(feature = "curve25519"))]
-        {
-            core::hint::black_box(bytes);
-            panic!("bytes_are_curve_point is only available with the `curve25519` feature enabled on this crate")
-        }
-    }
-
-    #[cfg(any(target_os = "solana", target_arch = "bpf"))]
-    {
-        // ID for the Ed25519 as defined in `solana-curve25519::CURVE25519_EDWARDS`.
-        const CURVE25519_EDWARDS: u64 = 0;
-
-        // The syscall return `0` when the point is valid – i.e., on the curve;
-        // otherwise it returns `1`
-        //
-        // SAFETY: The syscall validates the input.
-        let result = unsafe {
-            syscalls::sol_curve_validate_point(
-                CURVE25519_EDWARDS,
-                bytes.as_ref() as *const _ as *const u8,
-                core::ptr::null_mut(),
-            )
-        };
-
-        result == 0
-    }
+    let Ok(bytes) = <&[u8; ADDRESS_BYTES]>::try_from(bytes.as_ref()) else {
+        return false;
+    };
+    Address::from(*bytes).is_on_curve()
 }
 
 impl Address {
@@ -318,7 +290,44 @@ impl Address {
     #[cfg(any(feature = "curve25519", feature = "syscalls"))]
     #[inline(always)]
     pub fn is_on_curve(&self) -> bool {
-        bytes_are_curve_point(self)
+        #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+        {
+            #[cfg(feature = "curve25519")]
+            {
+                let Ok(compressed_edwards_y) =
+                    solana_ed25519::edwards::CompressedEdwardsY::from_slice(self.as_ref())
+                else {
+                    return false;
+                };
+                compressed_edwards_y.is_valid_vartime()
+            }
+
+            #[cfg(not(feature = "curve25519"))]
+            {
+                core::hint::black_box(self);
+                panic!("is_on_curve is only available with the `curve25519` feature enabled on this crate")
+            }
+        }
+
+        #[cfg(any(target_os = "solana", target_arch = "bpf"))]
+        {
+            // ID for the Ed25519 as defined in `solana-curve25519::CURVE25519_EDWARDS`.
+            const CURVE25519_EDWARDS: u64 = 0;
+
+            // The syscall return `0` when the point is valid – i.e., on the curve;
+            // otherwise it returns `1`
+            //
+            // SAFETY: The syscall validates the input.
+            let result = unsafe {
+                syscalls::sol_curve_validate_point(
+                    CURVE25519_EDWARDS,
+                    self.as_array().as_ptr(),
+                    core::ptr::null_mut(),
+                )
+            };
+
+            result == 0
+        }
     }
 
     /// Log an `Address` value.
@@ -733,6 +742,25 @@ mod tests {
                 addresses.push(program_address);
             }
         }
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn test_bytes_are_curve_point_wrong_length() {
+        // Compressed Ed25519 basepoint, a valid curve point.
+        let mut point = [0x66; ADDRESS_BYTES];
+        point[0] = 0x58;
+        let address = Address::from(point);
+        assert!(address.is_on_curve());
+        assert_eq!(bytes_are_curve_point(point), address.is_on_curve());
+
+        // Any length other than 32 bytes is never a curve point, even when
+        // the first 32 bytes are a valid point.
+        let mut too_long = [0x66; ADDRESS_BYTES + 1];
+        too_long[..ADDRESS_BYTES].copy_from_slice(&point);
+        assert!(!bytes_are_curve_point([]));
+        assert!(!bytes_are_curve_point(&point[..ADDRESS_BYTES - 1]));
+        assert!(!bytes_are_curve_point(too_long));
     }
 
     #[test]

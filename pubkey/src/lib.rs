@@ -8,6 +8,7 @@ extern crate std;
 // When target_os != "solana", this should be opt-in so users
 // don't need the curve25519 dependency.
 #[cfg(any(target_os = "solana", feature = "curve25519"))]
+#[allow(deprecated)]
 pub use solana_address::bytes_are_curve_point;
 #[cfg(target_os = "solana")]
 pub use solana_address::syscalls;
