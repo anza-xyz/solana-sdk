@@ -6,7 +6,7 @@ use {
     super::BLS_PUBLIC_KEY_COMPRESSED_SIZE,
     crate::{
         error::VoteError,
-        state::{BlockTimestamp, VoteInitV2, VoteStateV4},
+        state::{BlockTimestamp, VoteInitV2, VoteStateV4, MAX_EPOCH_CREDITS_HISTORY},
     },
     solana_clock::{Clock, Epoch, Slot},
     solana_instruction_error::InstructionError,
@@ -227,6 +227,11 @@ impl VoteStateV5 {
         }
 
         let credits = &vote_state_v4.epoch_credits;
+        // runtime should ensure that v4 does not have more than these many entries.
+        // Just a sanity check.
+        if credits.len() > MAX_EPOCH_CREDITS_HISTORY {
+            return Err(InstructionError::InvalidAccountData);
+        }
         let recent_credits = &credits[credits.len().saturating_sub(MAX_ACCUMULATED_LAMPORTS)..];
         let mut accumulated_lamports = [AccumulatedLamports::default(); MAX_ACCUMULATED_LAMPORTS];
         for (entry, &(epoch, lamports, prev_lamports)) in
@@ -834,7 +839,7 @@ mod tests {
     use {super::*, crate::state::Lockout, bytemuck::Pod};
 
     fn test_location() -> Location {
-        Location::new(-6_378_137, 0, 0).unwrap()
+        Location::new(-6_378_137, 1, 2).unwrap()
     }
 
     // Reference vectors from SIMD-0674.
@@ -1088,6 +1093,8 @@ mod tests {
         let location = test_location();
         let mut v4 = VoteStateV4::default();
         v4.authorized_voters.insert(0, Pubkey::new_unique());
+        assert!(v4.bls_pubkey_compressed.is_none());
+        // cannot build v5 if no bls pubkey is specified
         assert_eq!(
             VoteStateV5::from_v4(&clock, v4.clone(), location),
             Err(InstructionError::InvalidAccountData)
@@ -1095,9 +1102,26 @@ mod tests {
 
         v4.bls_pubkey_compressed = Some([42; BLS_PUBLIC_KEY_COMPRESSED_SIZE]);
 
+        let mut prev_credits = 1;
+        for epoch in 0..((MAX_EPOCH_CREDITS_HISTORY + 1) as u64) {
+            v4.epoch_credits
+                .push((epoch + 1, prev_credits, prev_credits + 1));
+            prev_credits += 2;
+        }
+        assert!(v4.epoch_credits.len() > MAX_EPOCH_CREDITS_HISTORY);
+        // cannot build v5 as more than `MAX_EPOCH_CREDITS_HISTORY` epoch_credits.
+        assert_eq!(
+            VoteStateV5::from_v4(&clock, v4.clone(), location),
+            Err(InstructionError::InvalidAccountData)
+        );
+        v4.epoch_credits.pop();
+        assert!(v4.epoch_credits.len() <= MAX_EPOCH_CREDITS_HISTORY);
+
         for epoch in 1..=MAX_AUTHORIZED_VOTERS as Epoch {
             v4.authorized_voters.insert(epoch, Pubkey::new_unique());
         }
+        assert!(v4.authorized_voters.len() > MAX_AUTHORIZED_VOTERS);
+        // cannot build v5 as more than `MAX_AUTHORIZED_VOTERS`.
         assert_eq!(
             VoteStateV5::from_v4(&clock, v4, location),
             Err(InstructionError::InvalidAccountData)

@@ -233,6 +233,10 @@ pub enum VoteInstruction {
     /// # Account references
     ///   0. `[WRITE]` Vote account to be updated with the new location
     ///   1. `[SIGNER]` Authorized voter
+    ///
+    /// Arguments below are coordinates as specified in the `Registration format`
+    /// section of the
+    /// [SIMD](https://github.com/solana-foundation/solana-improvement-documents/pull/674).
     UpdateLocation { x: i32, y: i32, z: i32 },
 }
 
@@ -566,6 +570,20 @@ pub fn deposit_delegator_rewards(
     create_instruction(
         id(),
         &VoteInstruction::DepositDelegatorRewards { deposit },
+        account_metas,
+    )
+}
+
+#[cfg(any(feature = "bincode", feature = "wincode"))]
+pub fn update_location(authorized_voter: &Pubkey, x: i32, y: i32, z: i32) -> Instruction {
+    let account_metas = vec![
+        AccountMeta::new(*authorized_voter, true),
+        AccountMeta::new_readonly(system_program::id(), false),
+    ];
+
+    create_instruction(
+        id(),
+        &VoteInstruction::UpdateLocation { x, y, z },
         account_metas,
     )
 }
