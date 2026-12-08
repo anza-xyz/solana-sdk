@@ -18,7 +18,7 @@ rustdoc-args = ["--cfg=docsrs"]
 proc-macro = true
 
 [features]
-default = ["frozen-abi"]
+default = ["stable-abi"]
 # Generates the `AbiExample`/`AbiEnumVisitor` code for the api digester (`api_digest`).
 frozen-abi = ["stable-abi"]
 # Generates the `StableAbi` digester code for `abi_digest`.

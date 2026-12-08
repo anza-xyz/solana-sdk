@@ -939,7 +939,7 @@ fn frozen_abi_enum_type(
 pub fn frozen_abi(attrs: TokenStream, item: TokenStream) -> TokenStream {
     let mut api_expected_digest: Option<Expr> = None;
     let mut abi_expected_digest: Option<Expr> = None;
-    let mut abi_serializers = vec![AbiSerializer::Bincode];
+    let mut abi_serializers = vec![AbiSerializer::Wincode];
     let mut test_roundtrip: Option<LitStr> = None;
 
     let attrs_parser = syn::meta::parser(|meta| {
