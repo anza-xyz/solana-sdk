@@ -147,11 +147,5 @@ pub use solana_serde_varint as serde_varint;
 pub use solana_short_vec as short_vec;
 #[deprecated(since = "2.2.0", note = "Use `solana-time-utils` crate instead")]
 pub use solana_time_utils as timing;
-#[cfg(feature = "full")]
-#[deprecated(
-    since = "2.2.0",
-    note = "Use `solana_transaction::simple_vote_transaction_checker` instead"
-)]
-pub use solana_transaction::simple_vote_transaction_checker;
 
 pub extern crate bs58;
