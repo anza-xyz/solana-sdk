@@ -184,18 +184,15 @@ impl TryFrom<&str> for Address {
 
 /// Check whether the given bytes represent a valid curve point.
 ///
-/// Returns `false` if `bytes` is not exactly [`ADDRESS_BYTES`] long.
+/// Returns `false` if `bytes` represents an off-curve point or it is not exactly [`ADDRESS_BYTES`] long; otherwise returns `true`.
 #[cfg(any(feature = "curve25519", feature = "syscalls"))]
-#[deprecated(
-    since = "2.10.0",
-    note = "Use `Address::is_on_curve` instead, which does not need a length check"
-)]
+#[deprecated(since = "2.10.0", note = "Use `Address::is_on_curve` instead")]
 #[inline(always)]
 pub fn bytes_are_curve_point<T: AsRef<[u8]>>(bytes: T) -> bool {
-    let Ok(bytes) = <&[u8; ADDRESS_BYTES]>::try_from(bytes.as_ref()) else {
+    let Ok(address) = Address::try_from(bytes.as_ref()) else {
         return false;
     };
-    Address::from(*bytes).is_on_curve()
+    address.is_on_curve()
 }
 
 impl Address {
@@ -747,7 +744,7 @@ mod tests {
     #[test]
     #[allow(deprecated)]
     fn test_bytes_are_curve_point_wrong_length() {
-        // Compressed Ed25519 basepoint, a valid curve point.
+        // Create an array of bytes representing a valid curve point.
         let mut point = [0x66; ADDRESS_BYTES];
         point[0] = 0x58;
         let address = Address::from(point);
@@ -758,9 +755,13 @@ mod tests {
         // the first 32 bytes are a valid point.
         let mut too_long = [0x66; ADDRESS_BYTES + 1];
         too_long[..ADDRESS_BYTES].copy_from_slice(&point);
-        assert!(!bytes_are_curve_point([]));
-        assert!(!bytes_are_curve_point(&point[..ADDRESS_BYTES - 1]));
         assert!(!bytes_are_curve_point(too_long));
+
+        // Empty slices are not valid.
+        assert!(!bytes_are_curve_point([]));
+
+        // Shorter slices are not valid.
+        assert!(!bytes_are_curve_point(&point[..ADDRESS_BYTES - 1]));
     }
 
     #[test]
