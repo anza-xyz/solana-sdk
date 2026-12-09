@@ -1,8 +1,3 @@
-#[cfg(all(
-    not(any(target_os = "solana", target_arch = "bpf")),
-    feature = "curve25519"
-))]
-use crate::bytes_are_curve_point;
 #[cfg(any(target_os = "solana", target_arch = "bpf", feature = "curve25519"))]
 use crate::error::AddressError;
 use crate::Address;
@@ -431,11 +426,12 @@ impl Address {
             hasher.hashv(&[program_id.as_ref(), PDA_MARKER]);
             let hash = hasher.result();
 
-            if bytes_are_curve_point(hash.as_ref()) {
+            let address = Address::from(hash.to_bytes());
+            if address.is_on_curve() {
                 return Err(AddressError::InvalidSeeds);
             }
 
-            Ok(Address::from(hash.to_bytes()))
+            Ok(address)
         }
         // Call via a system call to perform the calculation
         #[cfg(any(target_os = "solana", target_arch = "bpf"))]
