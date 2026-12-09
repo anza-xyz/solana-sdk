@@ -232,7 +232,7 @@ pub enum VoteInstruction {
     ///
     /// # Account references
     ///   0. `[WRITE]` Vote account to be updated with the new location
-    ///   1. `[SIGNER]` Authorized voter
+    ///   1. `[SIGNER]` Vote account withdraw authority
     ///
     /// Arguments below are coordinates as specified in the `Registration format`
     /// section of the
@@ -575,10 +575,16 @@ pub fn deposit_delegator_rewards(
 }
 
 #[cfg(any(feature = "bincode", feature = "wincode"))]
-pub fn update_location(authorized_voter: &Pubkey, x: i32, y: i32, z: i32) -> Instruction {
+pub fn update_location(
+    vote_pubkey: &Pubkey,
+    authorized_withdrawer_pubkey: &Pubkey,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Instruction {
     let account_metas = vec![
-        AccountMeta::new(*authorized_voter, true),
-        AccountMeta::new_readonly(system_program::id(), false),
+        AccountMeta::new(*vote_pubkey, false),
+        AccountMeta::new_readonly(*authorized_withdrawer_pubkey, true),
     ];
 
     create_instruction(
