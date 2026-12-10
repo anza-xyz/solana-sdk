@@ -1,12 +1,12 @@
 #![cfg(test)]
 use {
-    crate::svm_message::SVMStaticMessage,
+    crate::svm_message::{AccountAccess, SVMMessage, SVMStaticMessage},
     solana_hash::Hash,
     solana_message::{
         compiled_instruction::CompiledInstruction,
         legacy,
         v0::{self, LoadedAddresses, MessageAddressTableLookup},
-        MessageHeader, SanitizedMessage, SanitizedVersionedMessage, SimpleAddressLoader,
+        v1, MessageHeader, SanitizedMessage, SanitizedVersionedMessage, SimpleAddressLoader,
         VersionedMessage,
     },
     solana_pubkey::Pubkey,
@@ -360,4 +360,150 @@ fn test_is_requested_writable() {
     assert!(SVMStaticMessage::is_requested_writable(&message, 6)); // writable loaded
     assert!(!SVMStaticMessage::is_requested_writable(&message, 7)); // readonly loaded
     assert!(!SVMStaticMessage::is_requested_writable(&message, 8)); // out of bounds
+}
+
+#[test]
+fn test_account_locks_legacy() {
+    let writable_signer = Pubkey::new_unique();
+    let readonly_signer = Pubkey::new_unique();
+    let writable_unsigned = Pubkey::new_unique();
+    let demoted_program = Pubkey::new_unique();
+    let readonly_unsigned = Pubkey::new_unique();
+
+    let versioned_message = VersionedMessage::Legacy(legacy::Message {
+        header: MessageHeader {
+            num_required_signatures: 2,
+            num_readonly_signed_accounts: 1,
+            num_readonly_unsigned_accounts: 1,
+        },
+        account_keys: vec![
+            writable_signer,
+            readonly_signer,
+            writable_unsigned,
+            demoted_program,
+            readonly_unsigned,
+        ],
+        recent_blockhash: Hash::default(),
+        instructions: vec![CompiledInstruction::new_from_raw_parts(3, vec![], vec![])],
+    });
+    let message = SanitizedMessage::try_new(
+        SanitizedVersionedMessage::try_new(versioned_message).unwrap(),
+        SimpleAddressLoader::Disabled,
+        &HashSet::new(),
+    )
+    .unwrap();
+
+    let account_locks = SVMMessage::account_locks(&message).collect::<Vec<_>>();
+    assert_eq!(
+        account_locks,
+        vec![
+            (&writable_signer, AccountAccess::Writable),
+            (&readonly_signer, AccountAccess::Readonly),
+            (&writable_unsigned, AccountAccess::Writable),
+            (&demoted_program, AccountAccess::Readonly),
+            (&readonly_unsigned, AccountAccess::Readonly),
+        ]
+    );
+}
+
+#[test]
+fn test_account_locks_v0() {
+    let writable_signer = Pubkey::new_unique();
+    let readonly_signer = Pubkey::new_unique();
+    let writable_unsigned = Pubkey::new_unique();
+    let demoted_program = Pubkey::new_unique();
+    let readonly_unsigned = Pubkey::new_unique();
+    let writable_loaded = Pubkey::new_unique();
+    let readonly_loaded = Pubkey::new_unique();
+
+    let versioned_message = VersionedMessage::V0(v0::Message {
+        header: MessageHeader {
+            num_required_signatures: 2,
+            num_readonly_signed_accounts: 1,
+            num_readonly_unsigned_accounts: 1,
+        },
+        account_keys: vec![
+            writable_signer,
+            readonly_signer,
+            writable_unsigned,
+            demoted_program,
+            readonly_unsigned,
+        ],
+        recent_blockhash: Hash::default(),
+        instructions: vec![CompiledInstruction::new_from_raw_parts(3, vec![], vec![])],
+        address_table_lookups: vec![MessageAddressTableLookup {
+            account_key: Pubkey::new_unique(),
+            writable_indexes: vec![0],
+            readonly_indexes: vec![1],
+        }],
+    });
+    let loaded_addresses = LoadedAddresses {
+        writable: vec![writable_loaded],
+        readonly: vec![readonly_loaded],
+    };
+    let message = SanitizedMessage::try_new(
+        SanitizedVersionedMessage::try_new(versioned_message).unwrap(),
+        SimpleAddressLoader::Enabled(loaded_addresses),
+        &HashSet::new(),
+    )
+    .unwrap();
+
+    let account_locks = SVMMessage::account_locks(&message).collect::<Vec<_>>();
+    assert_eq!(
+        account_locks,
+        vec![
+            (&writable_signer, AccountAccess::Writable),
+            (&readonly_signer, AccountAccess::Readonly),
+            (&writable_unsigned, AccountAccess::Writable),
+            (&demoted_program, AccountAccess::Readonly),
+            (&readonly_unsigned, AccountAccess::Readonly),
+            (&writable_loaded, AccountAccess::Writable),
+            (&readonly_loaded, AccountAccess::Readonly),
+        ]
+    );
+}
+
+#[test]
+fn test_account_locks_v1() {
+    let writable_signer = Pubkey::new_unique();
+    let readonly_signer = Pubkey::new_unique();
+    let writable_unsigned = Pubkey::new_unique();
+    let demoted_program = Pubkey::new_unique();
+    let readonly_unsigned = Pubkey::new_unique();
+
+    let versioned_message = VersionedMessage::V1(v1::Message::new(
+        MessageHeader {
+            num_required_signatures: 2,
+            num_readonly_signed_accounts: 1,
+            num_readonly_unsigned_accounts: 1,
+        },
+        v1::TransactionConfig::default(),
+        Hash::default(),
+        vec![
+            writable_signer,
+            readonly_signer,
+            writable_unsigned,
+            demoted_program,
+            readonly_unsigned,
+        ],
+        vec![CompiledInstruction::new_from_raw_parts(3, vec![], vec![])],
+    ));
+    let message = SanitizedMessage::try_new(
+        SanitizedVersionedMessage::try_new(versioned_message).unwrap(),
+        SimpleAddressLoader::Disabled,
+        &HashSet::new(),
+    )
+    .unwrap();
+
+    let account_locks = SVMMessage::account_locks(&message).collect::<Vec<_>>();
+    assert_eq!(
+        account_locks,
+        vec![
+            (&writable_signer, AccountAccess::Writable),
+            (&readonly_signer, AccountAccess::Readonly),
+            (&writable_unsigned, AccountAccess::Writable),
+            (&demoted_program, AccountAccess::Readonly),
+            (&readonly_unsigned, AccountAccess::Readonly),
+        ]
+    );
 }

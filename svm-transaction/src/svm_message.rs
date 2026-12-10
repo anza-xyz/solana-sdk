@@ -178,12 +178,31 @@ pub trait SVMStaticMessage: Debug {
     }
 }
 
+/// How a message accesses one of its accounts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AccountAccess {
+    Readonly,
+    Writable,
+}
+
 pub trait SVMMessage: SVMStaticMessage {
     /// Return the account keys.
     fn account_keys(&self) -> AccountKeys<'_>;
 
     /// Returns `true` if the account at `index` is writable.
     fn is_writable(&self, index: usize) -> bool;
+
+    /// Return an iterator over the account keys, each paired with its access.
+    fn account_locks(&self) -> impl Iterator<Item = (&Pubkey, AccountAccess)> + Clone {
+        self.account_keys().iter().enumerate().map(|(index, key)| {
+            let access = if self.is_writable(index) {
+                AccountAccess::Writable
+            } else {
+                AccountAccess::Readonly
+            };
+            (key, access)
+        })
+    }
 }
 
 fn default_precompile_signature_count<'a>(
