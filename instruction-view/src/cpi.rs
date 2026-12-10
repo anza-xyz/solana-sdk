@@ -52,7 +52,7 @@ pub struct CpiAccount<'account> {
     owner: *const Address,
 
     /// Padding for the deprecated rent epoch field.
-    _padding_rent_epoch: u64,
+    padding_rent_epoch: u64,
 
     /// Padding for the accounts flags:
     /// - `is_signer` (1 byte)
@@ -62,7 +62,7 @@ pub struct CpiAccount<'account> {
     ///
     /// This are not used by the runtime, but are required to ensure layout
     /// compatibility.
-    _padding_flags: u32,
+    padding_flags: u32,
 
     /// The pointers to the `AccountView` data are only valid for as long as the
     /// `&'account AccountView` lives. Instead of holding a reference to the actual `AccountView`,
@@ -102,11 +102,11 @@ impl<'account> CpiAccount<'account> {
             (*uninit_ptr).data = account_view_ptr.add(1) as *const u8;
             (*uninit_ptr).owner = addr_of!((*account_view_ptr).owner);
             // The `rent_epoch` field is deprecated and is not used by the runtime.
-            (*uninit_ptr)._padding_rent_epoch = 0;
+            (*uninit_ptr).padding_rent_epoch = 0;
             // The `is_signer`, `is_writable`, and `executable` fields are not used
             // by the runtime. The runtime checks their values using the information
             // in the `InstructionAccount` struct.
-            (*uninit_ptr)._padding_flags = 0;
+            (*uninit_ptr).padding_flags = 0;
         }
     }
 }
@@ -812,7 +812,7 @@ mod tests {
         assert_eq!(cpi_account.data_len, 8);
         assert_eq!(cpi_account.data, account_view.data_ptr());
         assert_eq!(cpi_account.owner, unsafe { addr_of!((*account).owner) });
-        assert_eq!(cpi_account._padding_rent_epoch, 0);
-        assert_eq!(cpi_account._padding_flags, 0);
+        assert_eq!(cpi_account.padding_rent_epoch, 0);
+        assert_eq!(cpi_account.padding_flags, 0);
     }
 }
