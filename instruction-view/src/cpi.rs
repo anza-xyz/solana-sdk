@@ -60,7 +60,7 @@ pub struct CpiAccount<'account> {
     /// - `executable` (1 byte)
     /// - `padding` (1 byte)
     ///
-    /// This are not used by the runtime, but are required to ensure layout
+    /// They are not used by the runtime, but are required to ensure layout
     /// compatibility.
     padding_flags: u32,
 
