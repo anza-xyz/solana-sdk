@@ -363,7 +363,7 @@ fn test_is_requested_writable() {
 }
 
 #[test]
-fn test_account_locks_legacy() {
+fn test_account_keys_with_access_legacy() {
     let writable_signer = Pubkey::new_unique();
     let readonly_signer = Pubkey::new_unique();
     let writable_unsigned = Pubkey::new_unique();
@@ -393,9 +393,10 @@ fn test_account_locks_legacy() {
     )
     .unwrap();
 
-    let account_locks = SVMMessage::account_locks(&message).collect::<Vec<_>>();
+    let account_keys_with_access =
+        SVMMessage::account_keys_with_access(&message).collect::<Vec<_>>();
     assert_eq!(
-        account_locks,
+        account_keys_with_access,
         vec![
             (&writable_signer, AccountAccess::Writable),
             (&readonly_signer, AccountAccess::Readonly),
@@ -407,7 +408,7 @@ fn test_account_locks_legacy() {
 }
 
 #[test]
-fn test_account_locks_v0() {
+fn test_account_keys_with_access_v0() {
     let writable_signer = Pubkey::new_unique();
     let readonly_signer = Pubkey::new_unique();
     let writable_unsigned = Pubkey::new_unique();
@@ -448,9 +449,10 @@ fn test_account_locks_v0() {
     )
     .unwrap();
 
-    let account_locks = SVMMessage::account_locks(&message).collect::<Vec<_>>();
+    let account_keys_with_access =
+        SVMMessage::account_keys_with_access(&message).collect::<Vec<_>>();
     assert_eq!(
-        account_locks,
+        account_keys_with_access,
         vec![
             (&writable_signer, AccountAccess::Writable),
             (&readonly_signer, AccountAccess::Readonly),
@@ -464,7 +466,7 @@ fn test_account_locks_v0() {
 }
 
 #[test]
-fn test_account_locks_v1() {
+fn test_account_keys_with_access_v1() {
     let writable_signer = Pubkey::new_unique();
     let readonly_signer = Pubkey::new_unique();
     let writable_unsigned = Pubkey::new_unique();
@@ -495,9 +497,10 @@ fn test_account_locks_v1() {
     )
     .unwrap();
 
-    let account_locks = SVMMessage::account_locks(&message).collect::<Vec<_>>();
+    let account_keys_with_access =
+        SVMMessage::account_keys_with_access(&message).collect::<Vec<_>>();
     assert_eq!(
-        account_locks,
+        account_keys_with_access,
         vec![
             (&writable_signer, AccountAccess::Writable),
             (&readonly_signer, AccountAccess::Readonly),

@@ -193,7 +193,7 @@ pub trait SVMMessage: SVMStaticMessage {
     fn is_writable(&self, index: usize) -> bool;
 
     /// Return an iterator over the account keys, each paired with its access.
-    fn account_locks(&self) -> impl Iterator<Item = (&Pubkey, AccountAccess)> + Clone {
+    fn account_keys_with_access(&self) -> impl Iterator<Item = (&Pubkey, AccountAccess)> + Clone {
         self.account_keys().iter().enumerate().map(|(index, key)| {
             let access = if self.is_writable(index) {
                 AccountAccess::Writable
