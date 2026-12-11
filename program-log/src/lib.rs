@@ -719,4 +719,13 @@ mod tests {
 
         assert!(&*logger == "fal@".as_bytes());
     }
+    #[test]
+    #[cfg(feature = "std")]
+    #[allow(invalid_from_utf8)]
+    fn test_logger_invalid_utf8_does_not_panic() {
+        let invalid_utf8: &[u8] = &[0xff, b'a'];
+        assert!(core::str::from_utf8(invalid_utf8).is_err());
+        // Logging a message with invalid utf8 values should succeed.
+        crate::logger::log_message(invalid_utf8);
+    }
 }
