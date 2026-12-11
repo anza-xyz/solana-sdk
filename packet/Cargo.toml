@@ -34,7 +34,7 @@ frozen-abi = [
 stable-abi = [
     "serde",
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
     "solana-pubkey/stable-abi",
     "wincode",
 ]
@@ -53,6 +53,7 @@ solana-pubkey = { workspace = true }
 wincode = { workspace = true, optional = true }
 
 [dev-dependencies]
+solana-frozen-abi = { workspace = true, features = ["stable-abi"] }
 solana-packet = { path = ".", features = ["dev-context-only-utils"] }
 solana-pubkey = { workspace = true, features = ["std"] }
 static_assertions = { workspace = true }
