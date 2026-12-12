@@ -24,16 +24,7 @@ pub const VOTE_STATE_V5_DISCRIMINANT: u32 = 4;
 /// The tail is padded with 0 to allow for adding fields in the future.
 pub const VOTE_STATE_V5_SIZE: usize = 951;
 /// Maximum number of entries in the various commissions related arrays.
-pub const MAX_COMMISSION_CHANGES: usize = 4;
-/// Maximum number of entries in the authorized voters array.
-pub const MAX_AUTHORIZED_VOTERS: usize = 4;
-/// Maximum number of entries in the accumulated lamports array.
 pub const MAX_ACCUMULATED_LAMPORTS: usize = 5;
-
-const NONE_LAST_TIMESTAMP: BlockTimestamp = BlockTimestamp {
-    slot: u64::MAX,
-    timestamp: 0,
-};
 
 /// Version 5 of VoteState as defined in
 /// [SIMD](https://github.com/solana-foundation/solana-improvement-documents/pull/701).
@@ -61,38 +52,21 @@ pub struct VoteStateV5 {
     pub location: [u8; 12],
     /// Reward amount pending distribution to stake delegators.
     pub pending_delegator_rewards: u64,
-    /// Number of entries in `inflation_rewards_commission_bps_epochs` and
-    /// `inflation_rewards_commission_bps`.
-    inflation_rewards_commission_bps_len: u32,
-    /// Number of entries in `block_revenue_commission_bps_epochs` and
-    /// `block_revenue_commission_bps`.
-    block_revenue_commission_bps_len: u32,
-    inflation_rewards_commission_bps_epochs: [Epoch; MAX_COMMISSION_CHANGES],
-    inflation_rewards_commission_bps: [Commission; MAX_COMMISSION_CHANGES],
-    block_revenue_commission_bps_epochs: [Epoch; MAX_COMMISSION_CHANGES],
-    block_revenue_commission_bps: [Commission; MAX_COMMISSION_CHANGES],
     /// Compressed BLS pubkey.
     pub bls_pubkey_compressed: [u8; BLS_PUBLIC_KEY_COMPRESSED_SIZE],
     /// The latest slot that this validator voted in.
     pub latest_vote: MaybeNull<NullableSlot>,
     /// The latest root that this validator has observed.
     pub root_slot: MaybeNull<NullableSlot>,
-    /// Number of entries in `authorized_votes`.
-    authorized_voters_len: u32,
+    pub last_timestamp: BlockTimestamp,
+    authorized_voter: AuthorizedVoter,
+    pub inflation_rewards_commission_bps: Commission,
+    pub block_revenue_commission_bps: Commission,
     /// Number of entries in `accumulated_lamports`.
     accumulated_lamports_len: u32,
-    /// List of signers allowed to sign transactions along with the epoch when they became active.
-    authorized_voters: [AuthorizedVoter; MAX_AUTHORIZED_VOTERS],
     /// List of lamports that the validator has accumulated in rewards but have not yet been paid out.
     /// Entries are packed from the left with trailing zeros
     accumulated_lamports: [AccumulatedLamports; MAX_ACCUMULATED_LAMPORTS],
-    last_timestamp: BlockTimestamp,
-    /// Reserved until rank support is introduced; must remain `u64::MAX`.
-    pub rank_epoch: MaybeNull<NullableEpoch>,
-    /// Reserved until rank support is introduced; must remain `u16::MAX`.
-    pub rank: MaybeNull<NullableRank>,
-    /// The first bytes of the spec's zeroed tail, which keep the struct free of padding: 618..624
-    padding: [u8; 6],
 }
 
 #[cfg(feature = "wincode")]
@@ -149,20 +123,6 @@ impl VoteStateV5 {
         block_revenue_collector: Pubkey,
         clock: &Clock,
     ) -> Self {
-        let mut inflation_rewards_commission_bps = [Commission::new(0); MAX_COMMISSION_CHANGES];
-        inflation_rewards_commission_bps[0] =
-            Commission::new(vote_init.inflation_rewards_commission_bps);
-        let mut inflation_rewards_commission_bps_epochs = [0; MAX_COMMISSION_CHANGES];
-        inflation_rewards_commission_bps_epochs[0] = clock.epoch;
-        let mut block_revenue_commission_bps = [Commission::new(0); MAX_COMMISSION_CHANGES];
-        block_revenue_commission_bps[0] = Commission::new(vote_init.block_revenue_commission_bps);
-        let mut block_revenue_commission_bps_epochs = [0; MAX_COMMISSION_CHANGES];
-        block_revenue_commission_bps_epochs[0] = clock.epoch;
-        let mut authorized_voters = std::array::from_fn(|_| AuthorizedVoter::default());
-        authorized_voters[0] = AuthorizedVoter {
-            epoch: clock.epoch,
-            pubkey: vote_init.authorized_voter,
-        };
         Self {
             discriminant: VOTE_STATE_V5_DISCRIMINANT,
             node_pubkey: vote_init.node_pubkey,
@@ -171,83 +131,43 @@ impl VoteStateV5 {
             block_revenue_collector,
             location: [0; 12],
             pending_delegator_rewards: 0,
-            inflation_rewards_commission_bps_len: 1,
-            block_revenue_commission_bps_len: 1,
-            inflation_rewards_commission_bps_epochs,
-            inflation_rewards_commission_bps,
-            block_revenue_commission_bps_epochs,
-            block_revenue_commission_bps,
             bls_pubkey_compressed: vote_init.authorized_voter_bls_pubkey,
             latest_vote: MaybeNull::default(),
             root_slot: MaybeNull::default(),
-            authorized_voters_len: 1,
+            last_timestamp: BlockTimestamp::default(),
+            authorized_voter: AuthorizedVoter {
+                epoch: clock.epoch,
+                pubkey: vote_init.authorized_voter,
+            },
+            inflation_rewards_commission_bps: Commission::new(
+                vote_init.inflation_rewards_commission_bps,
+            ),
+            block_revenue_commission_bps: Commission::new(vote_init.block_revenue_commission_bps),
             accumulated_lamports_len: 0,
-            authorized_voters,
             accumulated_lamports: std::array::from_fn(|_| AccumulatedLamports::default()),
-            last_timestamp: NONE_LAST_TIMESTAMP,
-            rank_epoch: MaybeNull::default(),
-            rank: MaybeNull::default(),
-            padding: [0; 6],
         }
     }
 
-    pub fn last_timestamp(&self) -> Option<&BlockTimestamp> {
-        (self.last_timestamp != NONE_LAST_TIMESTAMP).then_some(&self.last_timestamp)
+    pub fn authorized_voter(&self) -> &AuthorizedVoter {
+        &self.authorized_voter
     }
 
-    pub fn set_last_timestamp(&mut self, timestamp: Option<BlockTimestamp>) {
-        match timestamp {
-            None => self.last_timestamp = NONE_LAST_TIMESTAMP,
-            Some(t) => self.last_timestamp = t,
+    pub fn set_authorized_voter(
+        &mut self,
+        target_epoch: Epoch,
+        pubkey: Pubkey,
+    ) -> Result<(), InstructionError> {
+        match target_epoch.cmp(&self.authorized_voter.epoch) {
+            Ordering::Less => Err(InstructionError::InvalidArgument),
+            Ordering::Equal => Err(VoteError::TooSoonToReauthorize.into()),
+            Ordering::Greater => {
+                self.authorized_voter = AuthorizedVoter {
+                    epoch: target_epoch,
+                    pubkey,
+                };
+                Ok(())
+            }
         }
-    }
-
-    pub fn inflation_rewards_commission_ref(
-        &self,
-    ) -> Result<CommissionScheduleRef<'_>, InstructionError> {
-        CommissionScheduleRef::new(
-            &self.inflation_rewards_commission_bps_epochs,
-            &self.inflation_rewards_commission_bps,
-            self.inflation_rewards_commission_bps_len,
-        )
-    }
-
-    pub fn inflation_rewards_commission_mut(
-        &mut self,
-    ) -> Result<CommissionScheduleMut<'_>, InstructionError> {
-        CommissionScheduleMut::new(
-            &mut self.inflation_rewards_commission_bps_epochs,
-            &mut self.inflation_rewards_commission_bps,
-            &mut self.inflation_rewards_commission_bps_len,
-        )
-    }
-
-    pub fn block_revenue_commission_ref(
-        &self,
-    ) -> Result<CommissionScheduleRef<'_>, InstructionError> {
-        CommissionScheduleRef::new(
-            &self.block_revenue_commission_bps_epochs,
-            &self.block_revenue_commission_bps,
-            self.block_revenue_commission_bps_len,
-        )
-    }
-
-    pub fn block_revenue_commission_mut(
-        &mut self,
-    ) -> Result<CommissionScheduleMut<'_>, InstructionError> {
-        CommissionScheduleMut::new(
-            &mut self.block_revenue_commission_bps_epochs,
-            &mut self.block_revenue_commission_bps,
-            &mut self.block_revenue_commission_bps_len,
-        )
-    }
-
-    pub fn authorized_voters_ref(&self) -> Result<AuthorizedVotersRef<'_>, InstructionError> {
-        AuthorizedVotersRef::new(&self.authorized_voters, self.authorized_voters_len)
-    }
-
-    pub fn authorized_voters_mut(&mut self) -> Result<AuthorizedVotersMut<'_>, InstructionError> {
-        AuthorizedVotersMut::new(&mut self.authorized_voters, &mut self.authorized_voters_len)
     }
 
     pub fn accumulated_lamports_ref(&self) -> Result<AccumulatedLamportsRef<'_>, InstructionError> {
@@ -358,98 +278,6 @@ pub struct AccumulatedLamports {
 impl AccumulatedLamports {
     fn is_alpenglow_migration_marker(&self) -> bool {
         self.epoch == u64::MAX && self.lamports == u64::MAX && self.prev_lamports == u64::MAX
-    }
-}
-
-pub struct CommissionScheduleMut<'a> {
-    epochs: &'a mut [Epoch],
-    bps: &'a mut [Commission],
-    len: &'a mut u32,
-}
-
-impl<'a> CommissionScheduleMut<'a> {
-    fn new(
-        epochs: &'a mut [Epoch],
-        bps: &'a mut [Commission],
-        len: &'a mut u32,
-    ) -> Result<Self, InstructionError> {
-        if commission_is_valid(*len, epochs, bps) {
-            Ok(Self { epochs, bps, len })
-        } else {
-            Err(InstructionError::InvalidAccountData)
-        }
-    }
-
-    pub fn epochs(&self) -> &[Epoch] {
-        let len = *self.len as usize;
-        &self.epochs[..len]
-    }
-
-    pub fn bps(&self) -> &[Commission] {
-        let len = *self.len as usize;
-        &self.bps[..len]
-    }
-
-    /// Records a commission rate starting at `effective_epoch`.
-    /// The caller must calculate the effective epoch, including any required delay.
-    pub fn update(
-        &mut self,
-        effective_epoch: Epoch,
-        bps: Commission,
-    ) -> Result<(), InstructionError> {
-        let len = *self.len as usize;
-        let last = len
-            .checked_sub(1)
-            .ok_or(InstructionError::InvalidAccountData)?;
-        let latest_epoch = self.epochs[last];
-        match effective_epoch.cmp(&latest_epoch) {
-            Ordering::Less => return Err(InstructionError::InvalidArgument),
-            Ordering::Equal => {
-                self.bps[last] = bps;
-            }
-            Ordering::Greater => match len.cmp(&MAX_COMMISSION_CHANGES) {
-                Ordering::Less => {
-                    self.epochs[len] = effective_epoch;
-                    self.bps[len] = bps;
-                    *self.len = self.len.saturating_add(1);
-                }
-                Ordering::Equal => {
-                    self.epochs.rotate_left(1);
-                    self.bps.rotate_left(1);
-                    self.epochs[last] = effective_epoch;
-                    self.bps[last] = bps;
-                }
-                Ordering::Greater => return Err(InstructionError::InvalidAccountData),
-            },
-        }
-        Ok(())
-    }
-}
-
-pub struct CommissionScheduleRef<'a> {
-    epochs: &'a [Epoch],
-    bps: &'a [Commission],
-}
-
-impl<'a> CommissionScheduleRef<'a> {
-    fn new(epochs: &'a [Epoch], bps: &'a [Commission], len: u32) -> Result<Self, InstructionError> {
-        if commission_is_valid(len, epochs, bps) {
-            let len = len as usize;
-            Ok(Self {
-                epochs: &epochs[..len],
-                bps: &bps[..len],
-            })
-        } else {
-            Err(InstructionError::InvalidAccountData)
-        }
-    }
-
-    pub fn epochs(&self) -> &'a [Epoch] {
-        self.epochs
-    }
-
-    pub fn bps(&self) -> &'a [Commission] {
-        self.bps
     }
 }
 
@@ -565,96 +393,6 @@ impl<'a> AccumulatedLamportsMut<'a> {
     }
 }
 
-pub struct AuthorizedVotersRef<'a>(&'a [AuthorizedVoter]);
-
-impl<'a> AuthorizedVotersRef<'a> {
-    fn new(entries: &'a [AuthorizedVoter], len: u32) -> Result<Self, InstructionError> {
-        if authorized_voters_is_valid(len, entries) {
-            let len = len as usize;
-            Ok(Self(&entries[..len]))
-        } else {
-            Err(InstructionError::InvalidAccountData)
-        }
-    }
-
-    pub fn entries(&self) -> &'a [AuthorizedVoter] {
-        self.0
-    }
-}
-
-pub struct AuthorizedVotersMut<'a> {
-    entries: &'a mut [AuthorizedVoter],
-    len: &'a mut u32,
-}
-
-impl<'a> AuthorizedVotersMut<'a> {
-    fn new(entries: &'a mut [AuthorizedVoter], len: &'a mut u32) -> Result<Self, InstructionError> {
-        if authorized_voters_is_valid(*len, entries) {
-            Ok(Self { entries, len })
-        } else {
-            Err(InstructionError::InvalidAccountData)
-        }
-    }
-
-    pub fn entries(&self) -> &[AuthorizedVoter] {
-        let len = *self.len as usize;
-        &self.entries[..len]
-    }
-
-    /// Appends a signer starting at an epoch later than the latest entry.
-    /// The caller must calculate the effective epoch, including any required delay.
-    pub fn update(
-        &mut self,
-        effective_epoch: Epoch,
-        pubkey: Pubkey,
-    ) -> Result<(), InstructionError> {
-        let len = *self.len as usize;
-        let Some(index) = len.checked_sub(1) else {
-            self.entries[0] = AuthorizedVoter {
-                epoch: effective_epoch,
-                pubkey,
-            };
-            *self.len = 1;
-            return Ok(());
-        };
-        match self.entries[index].epoch.cmp(&effective_epoch) {
-            Ordering::Greater => Err(InstructionError::InvalidArgument),
-            Ordering::Equal => Err(VoteError::TooSoonToReauthorize.into()),
-            Ordering::Less => {
-                if len == MAX_AUTHORIZED_VOTERS {
-                    return Err(InstructionError::InvalidInstructionData);
-                }
-                self.entries[len] = AuthorizedVoter {
-                    epoch: effective_epoch,
-                    pubkey,
-                };
-                *self.len = self.len.saturating_add(1);
-                Ok(())
-            }
-        }
-    }
-
-    /// Removes entries with epochs strictly less than `epoch`.
-    pub fn purge_before(&mut self, epoch: Epoch) {
-        let removed = self.entries().partition_point(|entry| entry.epoch < epoch);
-        let len = *self.len as usize;
-        let len = len.saturating_sub(removed);
-        self.entries.rotate_left(removed);
-        self.entries[len..].fill(AuthorizedVoter::default());
-        *self.len = len as u32;
-    }
-}
-
-#[must_use]
-fn commission_is_valid(len: u32, epochs: &[u64], bps: &[Commission]) -> bool {
-    let len = len as usize;
-    (1..=MAX_COMMISSION_CHANGES).contains(&len)
-        && epochs.len() == bps.len()
-        && len <= epochs.len()
-        && epochs[len..].iter().all(|b| b == &0)
-        && bps[len..].iter().all(|b| b == &Commission(0))
-}
-
 #[must_use]
 fn accumulated_lamports_is_valid(len: u32, entries: &[AccumulatedLamports]) -> bool {
     let len = len as usize;
@@ -665,33 +403,24 @@ fn accumulated_lamports_is_valid(len: u32, entries: &[AccumulatedLamports]) -> b
             .all(|entry| entry == &AccumulatedLamports::default())
 }
 
-#[must_use]
-fn authorized_voters_is_valid(len: u32, entries: &[AuthorizedVoter]) -> bool {
-    let len = len as usize;
-    len <= MAX_AUTHORIZED_VOTERS
-        && len <= entries.len()
-        && entries[..len].windows(2).all(|w| w[0].epoch < w[1].epoch)
-        && entries
-            .iter()
-            .skip(len)
-            .all(|i| i == &AuthorizedVoter::default())
-}
-
 const _: () = {
-    assert!(size_of::<VoteStateV5>() == 624);
+    assert!(size_of::<VoteStateV5>() == 400);
+    assert!(offset_of!(VoteStateV5, discriminant) == 0);
+    assert!(offset_of!(VoteStateV5, node_pubkey) == 4);
+    assert!(offset_of!(VoteStateV5, authorized_withdrawer) == 36);
+    assert!(offset_of!(VoteStateV5, inflation_rewards_collector) == 68);
+    assert!(offset_of!(VoteStateV5, block_revenue_collector) == 100);
     assert!(offset_of!(VoteStateV5, location) == 132);
     assert!(offset_of!(VoteStateV5, pending_delegator_rewards) == 144);
-    assert!(offset_of!(VoteStateV5, block_revenue_commission_bps_len) == 156);
-    assert!(offset_of!(VoteStateV5, inflation_rewards_commission_bps_epochs) == 160);
-    assert!(offset_of!(VoteStateV5, block_revenue_commission_bps_epochs) == 200);
-    assert!(offset_of!(VoteStateV5, bls_pubkey_compressed) == 240);
-    assert!(offset_of!(VoteStateV5, accumulated_lamports_len) == 308);
-    assert!(offset_of!(VoteStateV5, authorized_voters) == 312);
-    assert!(offset_of!(VoteStateV5, accumulated_lamports) == 472);
-    assert!(offset_of!(VoteStateV5, last_timestamp) == 592);
-    assert!(offset_of!(VoteStateV5, rank_epoch) == 608);
-    assert!(offset_of!(VoteStateV5, rank) == 616);
-    assert!(offset_of!(VoteStateV5, padding) == 618);
+    assert!(offset_of!(VoteStateV5, bls_pubkey_compressed) == 152);
+    assert!(offset_of!(VoteStateV5, latest_vote) == 200);
+    assert!(offset_of!(VoteStateV5, root_slot) == 208);
+    assert!(offset_of!(VoteStateV5, last_timestamp) == 216);
+    assert!(offset_of!(VoteStateV5, authorized_voter) == 232);
+    assert!(offset_of!(VoteStateV5, inflation_rewards_commission_bps) == 272);
+    assert!(offset_of!(VoteStateV5, block_revenue_commission_bps) == 274);
+    assert!(offset_of!(VoteStateV5, accumulated_lamports_len) == 276);
+    assert!(offset_of!(VoteStateV5, accumulated_lamports) == 280);
     assert!(size_of::<AuthorizedVoter>() == 40);
     assert!(size_of::<AccumulatedLamports>() == 24);
     assert!(size_of::<BlockTimestamp>() == 16);
@@ -729,131 +458,83 @@ mod tests {
     }
 
     #[test]
-    fn new_initializes_valid_commissions_and_authorized_voter() {
-        let epoch = 42;
-        let inflation_rewards_commission_bps = 123;
-        let block_revenue_commission_bps = 432;
+    fn set_authorized_voter_enforces_simd_rules() {
+        let initial_voter = Pubkey::new_unique();
         let vote_init = VoteInitV2 {
-            authorized_voter: Pubkey::new_unique(),
-            inflation_rewards_commission_bps,
-            block_revenue_commission_bps,
+            authorized_voter: initial_voter,
             ..VoteInitV2::default()
         };
         let clock = Clock {
-            epoch,
+            epoch: 10,
             ..Clock::default()
         };
-        let state = VoteStateV5::new(
+        let mut state = VoteStateV5::new(
             &vote_init,
             Pubkey::new_unique(),
             Pubkey::new_unique(),
             &clock,
         );
+        assert_eq!(
+            state.authorized_voter(),
+            &AuthorizedVoter {
+                epoch: 10,
+                pubkey: initial_voter,
+            }
+        );
+
+        // Reauthorizing for the epoch already stored fails and leaves the state unchanged.
+        let before = state.clone();
+        assert_eq!(
+            state.set_authorized_voter(10, Pubkey::new_unique()),
+            Err(VoteError::TooSoonToReauthorize.into())
+        );
+        assert_eq!(state, before);
+
+        // Reauthorizing for an older epoch fails and leaves the state unchanged.
+        assert_eq!(
+            state.set_authorized_voter(9, Pubkey::new_unique()),
+            Err(InstructionError::InvalidArgument)
+        );
+        assert_eq!(state, before);
+
+        // A later target epoch replaces the authorized voter and nothing else.
+        let next_voter = Pubkey::new_unique();
+        state.set_authorized_voter(11, next_voter).unwrap();
+        let mut unchanged = state.clone();
+        unchanged.authorized_voter = before.authorized_voter;
+        assert_eq!(unchanged, before);
+        assert_eq!(
+            state.authorized_voter(),
+            &AuthorizedVoter {
+                epoch: 11,
+                pubkey: next_voter,
+            }
+        );
+        assert_eq!(
+            state.set_authorized_voter(11, Pubkey::new_unique()),
+            Err(VoteError::TooSoonToReauthorize.into())
+        );
+        assert_eq!(
+            state.set_authorized_voter(10, Pubkey::new_unique()),
+            Err(InstructionError::InvalidArgument)
+        );
+
+        // The setter writes through to the account data.
         let mut storage = Aligned([0xff; VOTE_STATE_V5_SIZE + 8]);
-        let buf = &mut storage.0[..VOTE_STATE_V5_SIZE];
-        state.write_account_data(buf).unwrap();
-        assert_eq!(
-            &buf[offset_of!(VoteStateV5, location)
-                ..offset_of!(VoteStateV5, pending_delegator_rewards)],
-            &[0; 12]
-        );
-        let state = VoteStateV5::from_account_data_ref(buf).unwrap();
-        assert_eq!(state.location, [0; 12]);
-        assert_eq!(state.rank_epoch.get(), None);
-        assert_eq!(state.rank.get(), None);
-        assert_eq!(
-            state.inflation_rewards_commission_ref().unwrap().epochs(),
-            &[epoch]
-        );
-        assert_eq!(
-            state.inflation_rewards_commission_ref().unwrap().bps(),
-            &[Commission::new(inflation_rewards_commission_bps)]
-        );
-        assert_eq!(
-            state.block_revenue_commission_ref().unwrap().epochs(),
-            &[epoch]
-        );
-        assert_eq!(
-            state.block_revenue_commission_ref().unwrap().bps(),
-            &[Commission::new(block_revenue_commission_bps)]
-        );
-        assert_eq!(
-            state.authorized_voters_ref().unwrap().entries(),
-            &[AuthorizedVoter {
-                epoch,
-                pubkey: vote_init.authorized_voter,
-            }]
-        );
-    }
-
-    #[test]
-    fn last_timestamp_getter_decodes_account_data() {
-        for (slot, timestamp) in [(0, 0), (42, -42), (u64::MAX - 1, i64::MAX), (u64::MAX, 0)] {
-            let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-            let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-            sample(data);
-            put(
-                data,
-                offset_of!(VoteStateV5, last_timestamp) + offset_of!(BlockTimestamp, slot),
-                slot,
-            );
-            put(
-                data,
-                offset_of!(VoteStateV5, last_timestamp) + offset_of!(BlockTimestamp, timestamp),
-                timestamp,
-            );
-            let expected = (slot != u64::MAX).then_some(BlockTimestamp { slot, timestamp });
-            assert_eq!(
-                VoteStateV5::from_account_data_ref(data)
-                    .unwrap()
-                    .last_timestamp(),
-                expected.as_ref()
-            );
-            assert_eq!(
-                VoteStateV5::from_account_data_unaligned(data)
-                    .unwrap()
-                    .last_timestamp(),
-                expected.as_ref()
-            );
-        }
-    }
-
-    #[test]
-    fn last_timestamp_setter_updates_and_clears_backing_account_data() {
-        let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
         let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-        sample(data);
-        for expected in [
-            Some(BlockTimestamp {
-                slot: 0,
-                timestamp: 0,
-            }),
-            Some(BlockTimestamp {
-                slot: 42,
-                timestamp: i64::MIN,
-            }),
-            None,
-            None,
-            Some(BlockTimestamp {
-                slot: u64::MAX - 1,
-                timestamp: i64::MAX,
-            }),
-            None,
-        ] {
-            VoteStateV5::from_account_data_mut(data)
+        state.write_account_data(data).unwrap();
+        let view = VoteStateV5::from_account_data_mut(data).unwrap();
+        let third_voter = Pubkey::new_unique();
+        view.set_authorized_voter(12, third_voter).unwrap();
+        assert_eq!(
+            VoteStateV5::from_account_data_ref(data)
                 .unwrap()
-                .set_last_timestamp(expected.clone());
-            let state = VoteStateV5::from_account_data_ref(data).unwrap();
-            assert_eq!(state.last_timestamp(), expected.as_ref());
-            assert_eq!(
-                state.last_timestamp,
-                expected.unwrap_or(BlockTimestamp {
-                    slot: u64::MAX,
-                    timestamp: 0,
-                })
-            );
-            assert_state_round_trips(state);
-        }
+                .authorized_voter(),
+            &AuthorizedVoter {
+                epoch: 12,
+                pubkey: third_voter,
+            }
+        );
     }
 
     fn sample(buf: &mut [u8]) {
@@ -871,45 +552,25 @@ mod tests {
         );
         put(
             buf,
-            offset_of!(VoteStateV5, inflation_rewards_commission_bps_len),
-            2u32,
+            offset_of!(VoteStateV5, authorized_voter) + offset_of!(AuthorizedVoter, epoch),
+            11u64,
         );
         put(
             buf,
-            offset_of!(VoteStateV5, block_revenue_commission_bps_len),
-            1u32,
-        );
-        put(
-            buf,
-            offset_of!(VoteStateV5, inflation_rewards_commission_bps_epochs),
-            [5u64, 12],
+            offset_of!(VoteStateV5, authorized_voter) + offset_of!(AuthorizedVoter, pubkey),
+            [0x22u8; 32],
         );
         put(
             buf,
             offset_of!(VoteStateV5, inflation_rewards_commission_bps),
-            [1234u16, 4321],
-        );
-        put(
-            buf,
-            offset_of!(VoteStateV5, block_revenue_commission_bps_epochs),
-            5u64,
+            1234u16,
         );
         put(
             buf,
             offset_of!(VoteStateV5, block_revenue_commission_bps),
             5678u16,
         );
-        put(buf, offset_of!(VoteStateV5, authorized_voters_len), 2u32);
         put(buf, offset_of!(VoteStateV5, accumulated_lamports_len), 3u32);
-        for (i, epoch) in [10u64, 11].into_iter().enumerate() {
-            put(
-                buf,
-                offset_of!(VoteStateV5, authorized_voters)
-                    + i * size_of::<AuthorizedVoter>()
-                    + offset_of!(AuthorizedVoter, epoch),
-                epoch,
-            );
-        }
         put(
             buf,
             offset_of!(VoteStateV5, accumulated_lamports),
@@ -925,8 +586,6 @@ mod tests {
             offset_of!(VoteStateV5, last_timestamp) + offset_of!(BlockTimestamp, timestamp),
             0i64,
         );
-        put(buf, offset_of!(VoteStateV5, rank_epoch), u64::MAX);
-        put(buf, offset_of!(VoteStateV5, rank), u16::MAX);
     }
 
     #[test]
@@ -1007,53 +666,6 @@ mod tests {
     }
 
     #[test]
-    fn commission_construction_and_updates_preserve_raw_values_and_clamp_rewards() {
-        for bps in [0, 10_000, 10_001, u16::MAX] {
-            let state = VoteStateV5::new(
-                &VoteInitV2 {
-                    inflation_rewards_commission_bps: bps,
-                    block_revenue_commission_bps: bps,
-                    ..VoteInitV2::default()
-                },
-                Pubkey::default(),
-                Pubkey::default(),
-                &Clock::default(),
-            );
-            let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-            let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-            state.write_account_data(data).unwrap();
-            let state = VoteStateV5::from_account_data_mut(data).unwrap();
-            for commission in [
-                state.inflation_rewards_commission_ref().unwrap().bps()[0],
-                state.block_revenue_commission_ref().unwrap().bps()[0],
-            ] {
-                assert_eq!(commission, Commission::new(bps));
-                assert_eq!(commission.get_clamped(), bps.min(10_000));
-                assert_eq!(commission.get_unclamped(), bps);
-                assert_eq!(wincode::serialize(&commission).unwrap(), bps.to_le_bytes());
-            }
-            for epoch in 0..MAX_COMMISSION_CHANGES as Epoch {
-                state
-                    .inflation_rewards_commission_mut()
-                    .unwrap()
-                    .update(epoch, Commission::new(bps))
-                    .unwrap();
-                state
-                    .block_revenue_commission_mut()
-                    .unwrap()
-                    .update(epoch, Commission::new(bps))
-                    .unwrap();
-            }
-            let expected = state.clone();
-            assert_eq!(VoteStateV5::from_account_data_ref(data).unwrap(), &expected);
-            assert_eq!(
-                VoteStateV5::from_account_data_unaligned(data).unwrap(),
-                expected
-            );
-        }
-    }
-
-    #[test]
     fn write_account_data_rejects_incorrect_sizes_without_writing() {
         let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
         sample(&mut storage.0[..VOTE_STATE_V5_SIZE]);
@@ -1074,231 +686,6 @@ mod tests {
     }
 
     #[test]
-    fn decoding_preserves_raw_commissions_and_clamps_rewards() {
-        for (len_offset, epochs_offset, bps_offset) in [
-            (
-                offset_of!(VoteStateV5, inflation_rewards_commission_bps_len),
-                offset_of!(VoteStateV5, inflation_rewards_commission_bps_epochs),
-                offset_of!(VoteStateV5, inflation_rewards_commission_bps),
-            ),
-            (
-                offset_of!(VoteStateV5, block_revenue_commission_bps_len),
-                offset_of!(VoteStateV5, block_revenue_commission_bps_epochs),
-                offset_of!(VoteStateV5, block_revenue_commission_bps),
-            ),
-        ] {
-            // Check boundary values in a single active slot, then distinct values
-            // in every slot of a full schedule.
-            for values in [0u16, 10_000, 10_001, u16::MAX]
-                .map(|bps| vec![bps])
-                .into_iter()
-                .chain(std::iter::once(vec![0, 10_000, 10_001, u16::MAX]))
-            {
-                let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-                let buf = &mut storage.0[..VOTE_STATE_V5_SIZE];
-                sample(buf);
-                put(buf, len_offset, values.len() as u32);
-                // Keep unused entries zero when shortening the sample schedule.
-                put(buf, bps_offset, [0u16; MAX_COMMISSION_CHANGES]);
-                put(buf, epochs_offset, [0u64; MAX_COMMISSION_CHANGES]);
-                for (index, &bps) in values.iter().enumerate() {
-                    put(
-                        buf,
-                        epochs_offset + index * size_of::<Epoch>(),
-                        index as Epoch,
-                    );
-                    put(buf, bps_offset + index * size_of::<u16>(), bps);
-                }
-
-                let state = VoteStateV5::from_account_data_ref(buf).unwrap();
-                let schedule =
-                    if bps_offset == offset_of!(VoteStateV5, inflation_rewards_commission_bps) {
-                        state.inflation_rewards_commission_ref()
-                    } else {
-                        state.block_revenue_commission_ref()
-                    }
-                    .unwrap();
-                let expected: Vec<_> = values.iter().copied().map(Commission::new).collect();
-                assert_eq!(schedule.bps(), expected);
-                for (commission, bps) in schedule.bps().iter().zip(values) {
-                    assert_eq!(commission.get_clamped(), bps.min(10_000));
-                    assert_eq!(commission.get_unclamped(), bps);
-                }
-                assert_eq!(&wincode::deserialize::<VoteStateV5>(buf).unwrap(), state);
-                VoteStateV5::from_account_data_mut(buf).unwrap();
-            }
-        }
-    }
-
-    #[test]
-    fn commission_accessors_reject_invalid_schedules() {
-        let original = VoteStateV5::new(
-            &VoteInitV2::default(),
-            Pubkey::default(),
-            Pubkey::default(),
-            &Clock::default(),
-        );
-        for (inflation, len_offset, epochs_offset, bps_offset) in [
-            (
-                true,
-                offset_of!(VoteStateV5, inflation_rewards_commission_bps_len),
-                offset_of!(VoteStateV5, inflation_rewards_commission_bps_epochs),
-                offset_of!(VoteStateV5, inflation_rewards_commission_bps),
-            ),
-            (
-                false,
-                offset_of!(VoteStateV5, block_revenue_commission_bps_len),
-                offset_of!(VoteStateV5, block_revenue_commission_bps_epochs),
-                offset_of!(VoteStateV5, block_revenue_commission_bps),
-            ),
-        ] {
-            for (offset, byte) in [
-                (len_offset, 0),
-                (len_offset, MAX_COMMISSION_CHANGES as u8 + 1),
-                (epochs_offset + size_of::<Epoch>(), 1),
-                (bps_offset + size_of::<Commission>(), 1),
-            ] {
-                let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-                let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-                original.write_account_data(data).unwrap();
-                data[offset] = byte;
-                let malformed = data.to_vec();
-
-                let state = VoteStateV5::from_account_data_ref(data).unwrap();
-                let result = if inflation {
-                    state.inflation_rewards_commission_ref()
-                } else {
-                    state.block_revenue_commission_ref()
-                };
-                assert_eq!(result.err(), Some(InstructionError::InvalidAccountData));
-
-                let state = VoteStateV5::from_account_data_mut(data).unwrap();
-                let result = if inflation {
-                    state.inflation_rewards_commission_mut()
-                } else {
-                    state.block_revenue_commission_mut()
-                };
-                assert_eq!(result.err(), Some(InstructionError::InvalidAccountData));
-                assert_eq!(data, malformed);
-            }
-        }
-    }
-
-    #[test]
-    fn commission_updates_overwrite_append_roll_over_and_preserve_other_schedule() {
-        let updates: &[(Epoch, u16, &[Epoch], &[u16])] = &[
-            (10, 111, &[10], &[111]),
-            (11, 222, &[10, 11], &[111, 222]),
-            (12, 333, &[10, 11, 12], &[111, 222, 333]),
-            (13, 444, &[10, 11, 12, 13], &[111, 222, 333, 444]),
-            (14, 555, &[11, 12, 13, 14], &[222, 333, 444, 555]),
-            (14, 666, &[11, 12, 13, 14], &[222, 333, 444, 666]),
-            (15, 777, &[12, 13, 14, 15], &[333, 444, 666, 777]),
-        ];
-        for inflation in [true, false] {
-            let original = VoteStateV5::new(
-                &VoteInitV2 {
-                    inflation_rewards_commission_bps: 100,
-                    block_revenue_commission_bps: 200,
-                    ..VoteInitV2::default()
-                },
-                Pubkey::default(),
-                Pubkey::default(),
-                &Clock {
-                    epoch: 10,
-                    ..Clock::default()
-                },
-            );
-            let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-            let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-            original.write_account_data(data).unwrap();
-            for &(effective_epoch, bps, expected_epochs, expected_bps) in updates {
-                let expected_bps: Vec<_> =
-                    expected_bps.iter().copied().map(Commission::new).collect();
-                {
-                    let state = VoteStateV5::from_account_data_mut(data).unwrap();
-                    let mut schedule = if inflation {
-                        state.inflation_rewards_commission_mut()
-                    } else {
-                        state.block_revenue_commission_mut()
-                    }
-                    .unwrap();
-                    schedule
-                        .update(effective_epoch, Commission::new(bps))
-                        .unwrap();
-                    assert_eq!(schedule.epochs(), expected_epochs);
-                    assert_eq!(schedule.bps(), expected_bps);
-                }
-                let state = VoteStateV5::from_account_data_ref(data).unwrap();
-                let (schedule, other, original_other, epochs_buffer, bps_buffer) = if inflation {
-                    (
-                        state.inflation_rewards_commission_ref().unwrap(),
-                        state.block_revenue_commission_ref().unwrap(),
-                        original.block_revenue_commission_ref().unwrap(),
-                        &state.inflation_rewards_commission_bps_epochs,
-                        &state.inflation_rewards_commission_bps,
-                    )
-                } else {
-                    (
-                        state.block_revenue_commission_ref().unwrap(),
-                        state.inflation_rewards_commission_ref().unwrap(),
-                        original.inflation_rewards_commission_ref().unwrap(),
-                        &state.block_revenue_commission_bps_epochs,
-                        &state.block_revenue_commission_bps,
-                    )
-                };
-                assert_eq!(schedule.epochs(), expected_epochs);
-                assert_eq!(schedule.bps(), expected_bps);
-                assert_eq!(other.epochs(), original_other.epochs());
-                assert_eq!(other.bps(), original_other.bps());
-                assert!(epochs_buffer[expected_epochs.len()..]
-                    .iter()
-                    .all(|epoch| *epoch == 0));
-                assert!(bps_buffer[expected_epochs.len()..]
-                    .iter()
-                    .all(|bps| *bps == Commission::new(0)));
-                assert_eq!(
-                    &VoteStateV5::from_account_data_unaligned(data).unwrap(),
-                    state
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn commission_mutable_view_tracks_length_across_updates() {
-        let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-        let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-        sample(data);
-        let state = VoteStateV5::from_account_data_mut(data).unwrap();
-        let mut schedule = state.block_revenue_commission_mut().unwrap();
-        assert_eq!(schedule.epochs(), &[5]);
-        assert_eq!(schedule.bps(), &[Commission::new(5678)]);
-        schedule.update(6, Commission::new(100)).unwrap();
-        schedule.update(7, Commission::new(200)).unwrap();
-        assert_eq!(schedule.epochs(), &[5, 6, 7]);
-        assert_eq!(schedule.bps(), &[5678, 100, 200].map(Commission::new));
-        schedule.update(7, Commission::new(300)).unwrap();
-        assert_eq!(schedule.bps(), &[5678, 100, 300].map(Commission::new));
-        VoteStateV5::from_account_data_ref(data).unwrap();
-    }
-
-    #[test]
-    fn commission_update_rejects_older_epochs_without_modifying_account() {
-        let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-        let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-        sample(data);
-        let original = data.to_vec();
-        let result = VoteStateV5::from_account_data_mut(data)
-            .unwrap()
-            .inflation_rewards_commission_mut()
-            .unwrap()
-            .update(0, Commission::new(100));
-        assert_eq!(result, Err(InstructionError::InvalidArgument));
-        assert_eq!(data, original);
-    }
-
-    #[test]
     fn account_views_read_fields_and_mutate_backing_bytes() {
         let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
         let buf = &mut storage.0[..VOTE_STATE_V5_SIZE];
@@ -1306,15 +693,15 @@ mod tests {
         let s = VoteStateV5::from_account_data_ref(buf).unwrap();
         assert_eq!(s.discriminant, VOTE_STATE_V5_DISCRIMINANT);
         assert_eq!(s.pending_delegator_rewards, 999);
+        assert_eq!(s.inflation_rewards_commission_bps, Commission::new(1234));
+        assert_eq!(s.block_revenue_commission_bps, Commission::new(5678));
         assert_eq!(
-            s.inflation_rewards_commission_ref().unwrap().bps(),
-            &[1234, 4321].map(Commission::new)
+            s.authorized_voter(),
+            &AuthorizedVoter {
+                epoch: 11,
+                pubkey: Pubkey::new_from_array([0x22; 32]),
+            }
         );
-        assert_eq!(
-            s.block_revenue_commission_ref().unwrap().bps(),
-            &[5678].map(Commission::new)
-        );
-        assert_eq!(s.authorized_voters_ref().unwrap().entries()[1].epoch, 11);
         assert_eq!(s.last_timestamp.slot, 4242);
 
         let s = VoteStateV5::from_account_data_mut(buf).unwrap();
@@ -1417,166 +804,6 @@ mod tests {
     }
 
     #[test]
-    fn authorized_voters_accessors_reject_invalid_entries() {
-        let entries_offset = offset_of!(VoteStateV5, authorized_voters);
-        let second_epoch_offset =
-            entries_offset + size_of::<AuthorizedVoter>() + offset_of!(AuthorizedVoter, epoch);
-        for (offset, byte) in [
-            (
-                offset_of!(VoteStateV5, authorized_voters_len),
-                MAX_AUTHORIZED_VOTERS as u8 + 1,
-            ),
-            (second_epoch_offset, 10), // Duplicate the first epoch.
-            (second_epoch_offset, 9),  // Put the second epoch before the first.
-            (
-                entries_offset
-                    + 2 * size_of::<AuthorizedVoter>()
-                    + offset_of!(AuthorizedVoter, pubkey),
-                1,
-            ),
-        ] {
-            let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-            let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-            sample(data);
-            data[offset] = byte;
-            let malformed = data.to_vec();
-
-            let state = VoteStateV5::from_account_data_ref(data).unwrap();
-            assert_eq!(
-                state.authorized_voters_ref().err(),
-                Some(InstructionError::InvalidAccountData)
-            );
-            let state = VoteStateV5::from_account_data_mut(data).unwrap();
-            assert_eq!(
-                state.authorized_voters_mut().err(),
-                Some(InstructionError::InvalidAccountData)
-            );
-            assert_eq!(data, malformed);
-        }
-    }
-
-    #[test]
-    fn authorized_voters_updates_append_and_reject_duplicate_older_and_overflowing_updates() {
-        let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-        let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-        sample(data);
-        let original = VoteStateV5::from_account_data_ref(data).unwrap().clone();
-        let keys = std::array::from_fn::<_, 4, _>(|_| Pubkey::new_unique());
-        {
-            let state = VoteStateV5::from_account_data_mut(data).unwrap();
-            let mut voters = state.authorized_voters_mut().unwrap();
-            assert_eq!(voters.entries().len(), 2);
-            voters.update(12, keys[0]).unwrap();
-            voters.update(13, keys[1]).unwrap();
-            assert_eq!(
-                voters.entries(),
-                &[
-                    original.authorized_voters[0],
-                    original.authorized_voters[1],
-                    AuthorizedVoter {
-                        epoch: 12,
-                        pubkey: keys[0]
-                    },
-                    AuthorizedVoter {
-                        epoch: 13,
-                        pubkey: keys[1]
-                    },
-                ]
-            );
-            let before = voters.entries().to_vec();
-            assert_eq!(
-                voters.update(13, keys[2]),
-                Err(VoteError::TooSoonToReauthorize.into())
-            );
-            assert_eq!(voters.entries(), before);
-            for effective_epoch in [9, 12] {
-                assert_eq!(
-                    voters.update(effective_epoch, keys[3]),
-                    Err(InstructionError::InvalidArgument)
-                );
-                assert_eq!(voters.entries(), before);
-            }
-            assert_eq!(
-                voters.update(14, keys[3]),
-                Err(InstructionError::InvalidInstructionData)
-            );
-            assert_eq!(voters.entries(), before);
-            voters.purge_before(12);
-            voters.update(14, keys[3]).unwrap(); // Append after purging makes room.
-            assert_eq!(
-                voters
-                    .entries()
-                    .iter()
-                    .map(|entry| entry.epoch)
-                    .collect::<Vec<_>>(),
-                &[12, 13, 14]
-            );
-            assert_eq!(voters.entries()[2].pubkey, keys[3]);
-            assert!(voters.entries[voters.entries().len()..]
-                .iter()
-                .all(|entry| entry == &AuthorizedVoter::default()));
-        }
-        let state = VoteStateV5::from_account_data_ref(data).unwrap();
-        assert_eq!(state.accumulated_lamports, original.accumulated_lamports);
-        assert_eq!(
-            state.accumulated_lamports_len,
-            original.accumulated_lamports_len
-        );
-        assert_eq!(
-            state.inflation_rewards_commission_ref().unwrap().epochs(),
-            original
-                .inflation_rewards_commission_ref()
-                .unwrap()
-                .epochs()
-        );
-        assert_eq!(
-            state.inflation_rewards_commission_ref().unwrap().bps(),
-            original.inflation_rewards_commission_ref().unwrap().bps()
-        );
-        assert_state_round_trips(state);
-    }
-
-    #[test]
-    fn authorized_voters_updates_preserve_explicit_effective_epochs() {
-        let mut entries = [AuthorizedVoter::default(); MAX_AUTHORIZED_VOTERS];
-        let mut len = 0;
-        let mut voters = AuthorizedVotersMut::new(&mut entries, &mut len).unwrap();
-        let initial_pubkey = Pubkey::new_unique();
-        voters.update(0, initial_pubkey).unwrap();
-        assert_eq!(
-            voters.entries(),
-            &[AuthorizedVoter {
-                epoch: 0,
-                pubkey: initial_pubkey,
-            }]
-        );
-        for (effective_epoch, expected_epochs) in [
-            (u64::MAX - 2, &[0, u64::MAX - 2][..]),
-            (u64::MAX - 1, &[0, u64::MAX - 2, u64::MAX - 1][..]),
-            (u64::MAX, &[0, u64::MAX - 2, u64::MAX - 1, u64::MAX][..]),
-        ] {
-            let pubkey = Pubkey::new_unique();
-            voters.update(effective_epoch, pubkey).unwrap();
-            assert_eq!(
-                voters
-                    .entries()
-                    .iter()
-                    .map(|entry| entry.epoch)
-                    .collect::<Vec<_>>(),
-                expected_epochs
-            );
-            assert_eq!(voters.entries()[0].pubkey, initial_pubkey);
-            assert_eq!(voters.entries().last().unwrap().pubkey, pubkey);
-        }
-        let latest_pubkey = voters.entries().last().unwrap().pubkey;
-        assert_eq!(
-            voters.update(u64::MAX, Pubkey::new_unique()),
-            Err(VoteError::TooSoonToReauthorize.into())
-        );
-        assert_eq!(voters.entries().last().unwrap().pubkey, latest_pubkey);
-    }
-
-    #[test]
     fn accumulated_lamports_updates_accumulate_reuse_and_roll_over() {
         let mut state = VoteStateV5::new(
             &VoteInitV2::default(),
@@ -1639,16 +866,11 @@ mod tests {
                     .iter()
                     .all(|entry| entry == &AccumulatedLamports::default()));
             }
-            assert_eq!(state.authorized_voters, original.authorized_voters);
-            assert_eq!(state.authorized_voters_len, original.authorized_voters_len);
-            assert_eq!(
-                state.block_revenue_commission_ref().unwrap().epochs(),
-                original.block_revenue_commission_ref().unwrap().epochs()
-            );
-            assert_eq!(
-                state.block_revenue_commission_ref().unwrap().bps(),
-                original.block_revenue_commission_ref().unwrap().bps()
-            );
+            // Only the accumulated lamports change.
+            let mut unchanged = state.clone();
+            unchanged.accumulated_lamports_len = original.accumulated_lamports_len;
+            unchanged.accumulated_lamports = original.accumulated_lamports;
+            assert_eq!(unchanged, original);
             assert_state_round_trips(&state);
         }
     }
@@ -1692,45 +914,6 @@ mod tests {
     }
 
     #[test]
-    fn authorized_voters_mutable_view_purges_and_clears_unused_entries() {
-        let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
-        let data = &mut storage.0[..VOTE_STATE_V5_SIZE];
-        sample(data);
-        {
-            let state = VoteStateV5::from_account_data_mut(data).unwrap();
-            let mut voters = state.authorized_voters_mut().unwrap();
-            voters.purge_before(u64::MAX);
-            assert!(voters.entries().is_empty());
-            for effective_epoch in 0..MAX_AUTHORIZED_VOTERS as Epoch {
-                voters
-                    .update(effective_epoch, Pubkey::new_unique())
-                    .unwrap();
-            }
-            for (epoch, expected) in [
-                (0, &[0, 1, 2, 3][..]),
-                (1, &[1, 2, 3][..]),
-                (3, &[3][..]),
-                (4, &[][..]),
-            ] {
-                voters.purge_before(epoch);
-                let actual: Vec<_> = voters.entries().iter().map(|voter| voter.epoch).collect();
-                assert_eq!(actual, expected);
-                assert!(voters.entries[voters.entries().len()..]
-                    .iter()
-                    .all(|entry| entry == &AuthorizedVoter::default()));
-            }
-            voters.update(10, Pubkey::new_unique()).unwrap();
-            assert_eq!(voters.entries().len(), 1);
-            assert_eq!(voters.entries()[0].epoch, 10);
-        }
-        let state = VoteStateV5::from_account_data_ref(data).unwrap();
-        assert_eq!(
-            &VoteStateV5::from_account_data_unaligned(data).unwrap(),
-            state
-        );
-    }
-
-    #[test]
     fn account_views_reject_misaligned_data() {
         let mut storage = Aligned([0; VOTE_STATE_V5_SIZE + 8]);
         let buf = &mut storage.0[4..4 + VOTE_STATE_V5_SIZE];
@@ -1750,17 +933,11 @@ mod tests {
             assert_eq!(state.discriminant, VOTE_STATE_V5_DISCRIMINANT);
             assert_eq!(state.pending_delegator_rewards, 999);
             assert_eq!(
-                state.inflation_rewards_commission_ref().unwrap().bps(),
-                &[1234, 4321].map(Commission::new)
+                state.inflation_rewards_commission_bps,
+                Commission::new(1234)
             );
-            assert_eq!(
-                state.block_revenue_commission_ref().unwrap().bps(),
-                &[5678].map(Commission::new)
-            );
-            assert_eq!(
-                state.authorized_voters_ref().unwrap().entries()[1].epoch,
-                11
-            );
+            assert_eq!(state.block_revenue_commission_bps, Commission::new(5678));
+            assert_eq!(state.authorized_voter().epoch, 11);
             assert_eq!(state.last_timestamp.slot, 4242);
             state.pending_delegator_rewards = 1000;
             assert_eq!(
