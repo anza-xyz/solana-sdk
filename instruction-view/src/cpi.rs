@@ -775,6 +775,72 @@ pub fn get_return_data() -> Option<ReturnData> {
     core::hint::black_box(None)
 }
 
+#[cfg(feature = "slice-cpi")]
+/// Get the return data from an invoked program, stored on the heap.
+///
+/// Like [`get_return_data`], but makes an extra syscall to read the size first,
+/// then allocates only that many bytes instead of reserving [`MAX_RETURN_DATA`]
+/// bytes on the stack.
+#[inline]
+pub fn get_return_data_boxed() -> Option<BoxedReturnData> {
+    #[cfg(any(target_os = "solana", target_arch = "bpf"))]
+    {
+        // SAFETY: With a length of zero, the syscall does not write to either pointer.
+        let size = unsafe { sol_get_return_data(core::ptr::null_mut(), 0, core::ptr::null_mut()) }
+            as usize;
+
+        if size == 0 {
+            return None;
+        }
+
+        let mut data = Box::<[u8]>::new_uninit_slice(size);
+        let mut program_id = MaybeUninit::<Address>::uninit();
+
+        // SAFETY: The syscall fills `program_id` and all `size` bytes of `data`.
+        unsafe {
+            sol_get_return_data(
+                data.as_mut_ptr() as *mut u8,
+                size as u64,
+                program_id.as_mut_ptr() as *mut u8,
+            );
+
+            Some(BoxedReturnData {
+                program_id: program_id.assume_init(),
+                data: data.assume_init(),
+            })
+        }
+    }
+
+    #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+    core::hint::black_box(None)
+}
+
+#[cfg(feature = "slice-cpi")]
+/// Return data from an invoked program, stored on the heap.
+///
+/// Returned by [`get_return_data_boxed`].
+#[derive(Debug)]
+pub struct BoxedReturnData {
+    /// Program that most recently set the return data.
+    program_id: Address,
+
+    /// Return data set by the program.
+    data: Box<[u8]>,
+}
+
+#[cfg(feature = "slice-cpi")]
+impl BoxedReturnData {
+    /// Returns the program that most recently set the return data.
+    pub fn program_id(&self) -> &Address {
+        &self.program_id
+    }
+
+    /// Return the data set by the program.
+    pub fn as_slice(&self) -> &[u8] {
+        &self.data
+    }
+}
+
 /// Struct to hold the return data from an invoked program.
 #[derive(Debug)]
 pub struct ReturnData {
