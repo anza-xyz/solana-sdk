@@ -1,6 +1,6 @@
 #[cfg(feature = "stable-abi")]
 use solana_frozen_abi_macro::{AbiExample, StableAbi, StableAbiSample};
-#[cfg(feature = "wincode")]
+#[cfg(all(feature = "wincode", target_endian = "little"))]
 use wincode::ZeroCopy;
 use {
     super::BLS_PUBLIC_KEY_COMPRESSED_SIZE,
@@ -45,7 +45,10 @@ const NONE_LAST_TIMESTAMP: BlockTimestamp = BlockTimestamp {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
 #[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
-#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+#[cfg_attr(
+    all(feature = "wincode", target_endian = "little"),
+    wincode(assert_zero_copy)
+)]
 pub struct VoteStateV5 {
     /// The vote state v5 tag.
     discriminant: u32,
@@ -100,6 +103,7 @@ impl VoteStateV5 {
     /// Returns a mutable view returning error if the memory is not aligned.
     ///
     /// WARN: this assumes that the state is valid.  Future accesses may panic if not.
+    #[cfg(target_endian = "little")]
     pub fn from_account_data_mut(bytes: &mut [u8]) -> Result<&mut Self, InstructionError> {
         Self::from_account_data_ref(bytes)?;
         ZeroCopy::from_bytes_mut(&mut bytes[..size_of::<Self>()])
@@ -109,6 +113,7 @@ impl VoteStateV5 {
     /// Returns an immutable view returning error if the memory is not aligned.
     ///
     /// WARN: this assumes that the state is valid.  Future accesses may panic if not.
+    #[cfg(target_endian = "little")]
     pub fn from_account_data_ref(bytes: &[u8]) -> Result<&Self, InstructionError> {
         let bytes = Self::pre_checks(bytes)?;
         let state: &VoteStateV5 =
@@ -280,7 +285,10 @@ impl VoteStateV5 {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
 #[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
-#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+#[cfg_attr(
+    all(feature = "wincode", target_endian = "little"),
+    wincode(assert_zero_copy)
+)]
 pub struct NullableSlot(pub Slot);
 
 impl Nullable for NullableSlot {
@@ -291,7 +299,10 @@ impl Nullable for NullableSlot {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
 #[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
-#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+#[cfg_attr(
+    all(feature = "wincode", target_endian = "little"),
+    wincode(assert_zero_copy)
+)]
 pub struct NullableEpoch(pub Epoch);
 
 impl Nullable for NullableEpoch {
@@ -302,7 +313,10 @@ impl Nullable for NullableEpoch {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
 #[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
-#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+#[cfg_attr(
+    all(feature = "wincode", target_endian = "little"),
+    wincode(assert_zero_copy)
+)]
 pub struct NullableRank(pub u16);
 
 impl Nullable for NullableRank {
@@ -313,7 +327,10 @@ impl Nullable for NullableRank {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
 #[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
-#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+#[cfg_attr(
+    all(feature = "wincode", target_endian = "little"),
+    wincode(assert_zero_copy)
+)]
 pub struct AuthorizedVoter {
     pub epoch: u64,
     pub pubkey: Pubkey,
@@ -325,7 +342,10 @@ pub struct AuthorizedVoter {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
 #[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
-#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+#[cfg_attr(
+    all(feature = "wincode", target_endian = "little"),
+    wincode(assert_zero_copy)
+)]
 pub struct Commission(u16);
 
 impl Commission {
@@ -348,7 +368,10 @@ impl Commission {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "stable-abi", derive(AbiExample, StableAbi, StableAbiSample))]
 #[cfg_attr(feature = "wincode", derive(wincode::SchemaRead, wincode::SchemaWrite))]
-#[cfg_attr(feature = "wincode", wincode(assert_zero_copy))]
+#[cfg_attr(
+    all(feature = "wincode", target_endian = "little"),
+    wincode(assert_zero_copy)
+)]
 pub struct AccumulatedLamports {
     pub epoch: u64,
     pub lamports: u64,
