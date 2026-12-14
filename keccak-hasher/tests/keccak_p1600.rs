@@ -1,6 +1,9 @@
 //! Known-answer tests for [`keccak_p1600`]: full-state vectors from XKCP, and
 //! sponge vectors from RFC 9861 (TurboSHAKE, 12 rounds) and NIST CAVP (SHAKE,
 //! 24 rounds) computed with a sponge built on [`keccak_p1600`].
+//!
+//! The off-chain implementation needs the `keccak` feature.
+#![cfg(feature = "keccak")]
 
 use {
     solana_keccak_hasher::{keccak_p1600, InvalidRounds, Rounds, KECCAK_P1600_STATE_LANES},
@@ -66,6 +69,10 @@ fn test_rounds_conversion() {
     for rounds in [0, 1, 11, 13, 23, 25, (1 << 32) | 12, u64::MAX] {
         assert_eq!(Rounds::try_from(rounds), Err(InvalidRounds));
     }
+    assert_eq!(
+        InvalidRounds.to_string(),
+        "invalid Keccak-p[1600] round count, expected 12 or 24"
+    );
 }
 
 /// Parses hex, ignoring whitespace, so that vectors can be pasted as printed in

@@ -87,7 +87,7 @@ pub enum Rounds {
 
 /// The error returned when converting a round count other than 12 or 24 into
 /// [`Rounds`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InvalidRounds;
 
 impl core::fmt::Display for InvalidRounds {
@@ -121,7 +121,8 @@ impl From<Rounds> for u64 {
 /// Keccak-p\[1600, rounds\] is the Keccak permutation with the last `rounds`
 /// round constants of FIPS 202, so [`Rounds::Full`] is Keccak-f\[1600\]. Lane
 /// `state[x + 5 * y]` is the Keccak lane `A[x, y]`, with `0 <= x < 5` and
-/// `0 <= y < 5`.
+/// `0 <= y < 5`. The byte string of a state, as in FIPS 202 and SIMD-0579, is
+/// the concatenation of its lanes in order, each encoded as little-endian.
 ///
 /// On-chain this calls the `sol_keccak_p1600` syscall (SIMD-0579). The
 /// syscall is feature-gated: until the feature is active on a cluster, programs
