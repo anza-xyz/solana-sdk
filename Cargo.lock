@@ -3707,7 +3707,7 @@ dependencies = [
 
 [[package]]
 name = "solana-frozen-abi-macro"
-version = "3.7.0"
+version = "4.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
