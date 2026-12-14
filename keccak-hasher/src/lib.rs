@@ -103,8 +103,8 @@ impl TryFrom<u64> for Rounds {
 
     fn try_from(rounds: u64) -> Result<Self, Self::Error> {
         match rounds {
-            12 => Ok(Self::Turbo),
-            24 => Ok(Self::Full),
+            x if x == Self::Turbo as u64 => Ok(Self::Turbo),
+            x if x == Self::Full as u64 => Ok(Self::Full),
             _ => Err(InvalidRounds),
         }
     }
@@ -125,12 +125,14 @@ impl From<Rounds> for u64 {
 /// the concatenation of its lanes in order, each encoded as little-endian.
 ///
 /// On-chain this calls the `sol_keccak_p1600` syscall (SIMD-0579). The
-/// syscall is feature-gated: until the feature is active on a cluster, programs
-/// that call this function cannot be deployed or executed there.
+/// syscall is behind a runtime feature gate. Until it is activated on a
+/// cluster, calls to this function fail, and deploying a program that uses it
+/// may be rejected.
 ///
 /// # Panics
 ///
-/// Off-chain, panics unless the `keccak` feature is enabled.
+/// Off-chain, panics unless the `keccak` or `sha3` Cargo feature of this crate
+/// is enabled.
 #[cfg_attr(any(target_os = "solana", target_arch = "bpf"), inline(always))]
 pub fn keccak_p1600(state: &mut [u64; KECCAK_P1600_STATE_LANES], rounds: Rounds) {
     #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
@@ -142,7 +144,7 @@ pub fn keccak_p1600(state: &mut [u64; KECCAK_P1600_STATE_LANES], rounds: Rounds)
         #[cfg(not(feature = "keccak"))]
         {
             core::hint::black_box((state, rounds));
-            panic!("keccak_p1600 is only available on target `solana` or with the `keccak` feature enabled on this crate")
+            panic!("keccak_p1600 is only available on target `solana` or with the `keccak` or `sha3` feature enabled on this crate")
         }
     }
     // Call via a system call to perform the calculation

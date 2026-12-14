@@ -16,7 +16,7 @@ rustdoc-args = ["--cfg=docsrs"]
 
 [features]
 keccak = ["dep:keccak"]
-sha3 = ["dep:sha3"]
+sha3 = ["dep:sha3", "keccak"]
 
 [dependencies]
 solana-hash = { workspace = true, features = ["decode"] }
