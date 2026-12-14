@@ -1,6 +1,6 @@
 [package]
 name = "solana-keccak-hasher"
-description = "Solana Keccak hashing"
+description = "Solana Keccak hashing and the Keccak-p[1600] permutation"
 documentation = "https://docs.rs/solana-keccak-hasher"
 version = "3.1.0"
 authors = { workspace = true }
@@ -15,6 +15,7 @@ all-features = true
 rustdoc-args = ["--cfg=docsrs"]
 
 [features]
+keccak = ["dep:keccak"]
 sha3 = ["dep:sha3"]
 
 [dependencies]
@@ -24,7 +25,13 @@ solana-hash = { workspace = true, features = ["decode"] }
 solana-define-syscall = { workspace = true }
 
 [target.'cfg(not(any(target_os = "solana", target_arch = "bpf")))'.dependencies]
+keccak = { workspace = true, optional = true }
 sha3 = { workspace = true, optional = true }
+
+[dev-dependencies]
+hex = { workspace = true }
+solana-keccak-hasher = { path = ".", features = ["keccak"] }
+test-case = { workspace = true }
 
 [lints]
 workspace = true

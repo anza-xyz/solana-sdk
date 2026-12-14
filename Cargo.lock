@@ -3878,9 +3878,13 @@ dependencies = [
 name = "solana-keccak-hasher"
 version = "3.1.0"
 dependencies = [
+ "hex",
+ "keccak",
  "sha3",
  "solana-define-syscall",
  "solana-hash",
+ "solana-keccak-hasher",
+ "test-case",
 ]
 
 [[package]]
