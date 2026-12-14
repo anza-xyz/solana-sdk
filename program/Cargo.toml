@@ -51,7 +51,7 @@ stable-abi = [
     "solana-epoch-schedule/stable-abi",
     "solana-fee-calculator/stable-abi",
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
     "solana-hash/stable-abi",
     "solana-pubkey/stable-abi",
     "solana-rent/stable-abi",

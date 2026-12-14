@@ -39,7 +39,7 @@ stable-abi = [
     "dep:rand",
     "serde",
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
     "solana-pubkey/stable-abi",
     "solana-nullable/stable-abi",
 ]
@@ -91,6 +91,7 @@ solana-serialize-utils = { workspace = true, features = ["std"] }
 [dev-dependencies]
 bytemuck = { workspace = true }
 solana-epoch-schedule = { workspace = true }
+solana-frozen-abi = { workspace = true, features = ["stable-abi"] }
 solana-pubkey = { workspace = true, features = ["dev-context-only-utils"] }
 solana-rent = { workspace = true }
 solana-vote-interface = { path = ".", features = ["bincode", "dev-context-only-utils", "wincode"] }

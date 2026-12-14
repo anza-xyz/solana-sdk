@@ -28,7 +28,7 @@ stable-abi = [
     "dep:solana-frozen-abi-macro",
     "serde",
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
 ]
 wincode = ["dep:wincode"]
 
@@ -41,6 +41,7 @@ wincode = { workspace = true, optional = true }
 
 [dev-dependencies]
 solana-clock = { workspace = true }
+solana-frozen-abi = { workspace = true, features = ["stable-abi"] }
 solana-poh-config = { path = ".", features = ["wincode"] }
 static_assertions = { workspace = true }
 

@@ -29,7 +29,7 @@ frozen-abi = [
 ]
 stable-abi = [
     "solana-frozen-abi-macro/stable-abi",
-    "solana-frozen-abi/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
     "solana-message/stable-abi",
     "solana-signature/stable-abi",
     "solana-transaction-error/stable-abi",
