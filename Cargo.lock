@@ -3680,7 +3680,7 @@ dependencies = [
 
 [[package]]
 name = "solana-frozen-abi"
-version = "3.9.1"
+version = "3.10.0"
 dependencies = [
  "bincode",
  "bitflags",
