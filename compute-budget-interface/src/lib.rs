@@ -20,6 +20,11 @@ pub use solana_sdk_ids::compute_budget::{check_id, id, ID};
     feature = "serde",
     derive(serde_derive::Deserialize, serde_derive::Serialize)
 )]
+#[cfg_attr(
+    feature = "wincode",
+    derive(wincode::SchemaWrite, wincode::SchemaRead),
+    wincode(tag_encoding = "u8")
+)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ComputeBudgetInstruction {
     Unused, // deprecated variant, reserved value.
@@ -89,5 +94,40 @@ mod tests {
         assert_eq!(ix.data, vec![2, 1, 1, 0, 0]);
         let ix = ComputeBudgetInstruction::set_compute_unit_price(u64::MAX);
         assert_eq!(ix.data, vec![3, 255, 255, 255, 255, 255, 255, 255, 255]);
+    }
+
+    #[cfg(all(feature = "borsh", feature = "wincode"))]
+    #[test]
+    fn test_wincode_matches_borsh() {
+        let fills = [0x00, 0x01, 0x7f, 0x80, 0xff];
+        for tag in 0..=u8::MAX {
+            for len in 0..=12 {
+                for fill in fills {
+                    let mut data = vec![fill; len];
+                    if let Some(first) = data.first_mut() {
+                        *first = tag;
+                    }
+                    let from_borsh = <ComputeBudgetInstruction as BorshDeserialize>::deserialize(
+                        &mut data.as_slice(),
+                    )
+                    .ok();
+                    let from_wincode = wincode::deserialize::<ComputeBudgetInstruction>(&data).ok();
+                    assert_eq!(from_borsh, from_wincode, "data: {data:?}");
+
+                    let from_borsh_exact =
+                        borsh::from_slice::<ComputeBudgetInstruction>(&data).ok();
+                    let from_wincode_exact =
+                        wincode::deserialize_exact::<ComputeBudgetInstruction>(&data).ok();
+                    assert_eq!(from_borsh_exact, from_wincode_exact, "data: {data:?}");
+
+                    if let Some(instruction) = from_borsh {
+                        assert_eq!(
+                            borsh::to_vec(&instruction).unwrap(),
+                            wincode::serialize(&instruction).unwrap(),
+                        );
+                    }
+                }
+            }
+        }
     }
 }
