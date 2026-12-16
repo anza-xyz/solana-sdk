@@ -27,7 +27,6 @@ pub const MAX_TX_ACCOUNT_LOCKS: usize = 128;
 pub struct SanitizedTransaction {
     message: SanitizedMessage,
     message_hash: Hash,
-    is_simple_vote_tx: bool,
     signatures: Vec<Signature>,
 }
 
@@ -60,7 +59,6 @@ impl SanitizedTransaction {
     pub fn try_new(
         tx: SanitizedVersionedTransaction,
         message_hash: Hash,
-        is_simple_vote_tx: bool,
         address_loader: impl AddressLoader,
         reserved_account_keys: &HashSet<Address>,
     ) -> TransactionResult<Self> {
@@ -87,7 +85,6 @@ impl SanitizedTransaction {
         Ok(Self {
             message,
             message_hash,
-            is_simple_vote_tx,
             signatures,
         })
     }
@@ -99,16 +96,10 @@ impl SanitizedTransaction {
     pub fn try_create(
         tx: VersionedTransaction,
         message_hash: impl Into<MessageHash>,
-        is_simple_vote_tx: Option<bool>,
         address_loader: impl AddressLoader,
         reserved_account_keys: &HashSet<Address>,
     ) -> TransactionResult<Self> {
         let sanitized_versioned_tx = SanitizedVersionedTransaction::try_from(tx)?;
-        let is_simple_vote_tx = is_simple_vote_tx.unwrap_or_else(|| {
-            crate::simple_vote_transaction_checker::is_simple_vote_transaction(
-                &sanitized_versioned_tx,
-            )
-        });
         let message_hash = match message_hash.into() {
             MessageHash::Compute => sanitized_versioned_tx.message.message.hash(),
             MessageHash::Precomputed(hash) => hash,
@@ -116,7 +107,6 @@ impl SanitizedTransaction {
         Self::try_new(
             sanitized_versioned_tx,
             message_hash,
-            is_simple_vote_tx,
             address_loader,
             reserved_account_keys,
         )
@@ -136,7 +126,6 @@ impl SanitizedTransaction {
                 tx.message,
                 reserved_account_keys,
             )),
-            is_simple_vote_tx: false,
             signatures: tx.signatures,
         })
     }
@@ -153,7 +142,6 @@ impl SanitizedTransaction {
     pub fn try_new_from_fields(
         message: SanitizedMessage,
         message_hash: Hash,
-        is_simple_vote_tx: bool,
         signatures: Vec<Signature>,
     ) -> TransactionResult<Self> {
         VersionedTransaction::sanitize_signatures_inner(
@@ -166,7 +154,6 @@ impl SanitizedTransaction {
             message,
             message_hash,
             signatures,
-            is_simple_vote_tx,
         })
     }
 
@@ -194,11 +181,6 @@ impl SanitizedTransaction {
     /// Return the hash of the signed message
     pub fn message_hash(&self) -> &Hash {
         &self.message_hash
-    }
-
-    /// Returns true if this transaction is a simple vote
-    pub fn is_simple_vote_transaction(&self) -> bool {
-        self.is_simple_vote_tx
     }
 
     /// Convert this sanitized transaction into a versioned transaction for
@@ -300,13 +282,11 @@ impl SanitizedTransaction {
     pub fn new_for_tests(
         message: SanitizedMessage,
         signatures: Vec<Signature>,
-        is_simple_vote_tx: bool,
     ) -> SanitizedTransaction {
         SanitizedTransaction {
             message,
             message_hash: Hash::new_unique(),
             signatures,
-            is_simple_vote_tx,
         }
     }
 }
@@ -321,76 +301,7 @@ mod tests {
         solana_keypair::Keypair,
         solana_message::{MessageHeader, SimpleAddressLoader},
         solana_signer::Signer,
-        solana_vote_interface::instruction,
     };
-
-    #[test]
-    fn test_try_create_simple_vote_tx() {
-        let block_hash = Hash::default();
-        let empty_key_set = HashSet::default();
-        let vote_keypair = Keypair::new();
-        let node_keypair = Keypair::new();
-        let auth_keypair = Keypair::new();
-        let vote_ix =
-            instruction::update_commission(&vote_keypair.pubkey(), &auth_keypair.pubkey(), 0);
-        let mut vote_tx = Transaction::new_with_payer(&[vote_ix], Some(&node_keypair.pubkey()));
-        vote_tx.partial_sign(&[&node_keypair], block_hash);
-        vote_tx.partial_sign(&[&auth_keypair], block_hash);
-
-        // single legacy vote ix, 2 signatures
-        {
-            let vote_transaction = SanitizedTransaction::try_create(
-                VersionedTransaction::from(vote_tx.clone()),
-                MessageHash::Compute,
-                None,
-                SimpleAddressLoader::Disabled,
-                &empty_key_set,
-            )
-            .unwrap();
-            assert!(vote_transaction.is_simple_vote_transaction());
-        }
-
-        {
-            // call side says it is not a vote
-            let vote_transaction = SanitizedTransaction::try_create(
-                VersionedTransaction::from(vote_tx.clone()),
-                MessageHash::Compute,
-                Some(false),
-                SimpleAddressLoader::Disabled,
-                &empty_key_set,
-            )
-            .unwrap();
-            assert!(!vote_transaction.is_simple_vote_transaction());
-        }
-
-        // single legacy vote ix, 3 signatures
-        vote_tx.signatures.push(Signature::default());
-        vote_tx.message.header.num_required_signatures = 3;
-        {
-            let vote_transaction = SanitizedTransaction::try_create(
-                VersionedTransaction::from(vote_tx.clone()),
-                MessageHash::Compute,
-                None,
-                SimpleAddressLoader::Disabled,
-                &empty_key_set,
-            )
-            .unwrap();
-            assert!(!vote_transaction.is_simple_vote_transaction());
-        }
-
-        {
-            // call site says it is simple vote
-            let vote_transaction = SanitizedTransaction::try_create(
-                VersionedTransaction::from(vote_tx),
-                MessageHash::Compute,
-                Some(true),
-                SimpleAddressLoader::Disabled,
-                &empty_key_set,
-            )
-            .unwrap();
-            assert!(vote_transaction.is_simple_vote_transaction());
-        }
-    }
 
     #[test]
     fn test_try_new_from_fields() {
@@ -412,36 +323,31 @@ mod tests {
         )
         .unwrap();
 
-        for is_simple_vote_tx in [false, true] {
-            // Not enough signatures
-            assert!(SanitizedTransaction::try_new_from_fields(
-                legacy_message.clone(),
-                Hash::new_unique(),
-                is_simple_vote_tx,
-                vec![],
-            )
-            .is_err());
-            // Too many signatures
-            assert!(SanitizedTransaction::try_new_from_fields(
-                legacy_message.clone(),
-                Hash::new_unique(),
-                is_simple_vote_tx,
-                vec![
-                    Signature::default(),
-                    Signature::default(),
-                    Signature::default()
-                ],
-            )
-            .is_err());
-            // Correct number of signatures.
-            assert!(SanitizedTransaction::try_new_from_fields(
-                legacy_message.clone(),
-                Hash::new_unique(),
-                is_simple_vote_tx,
-                vec![Signature::default(), Signature::default()]
-            )
-            .is_ok());
-        }
+        // Not enough signatures
+        assert!(SanitizedTransaction::try_new_from_fields(
+            legacy_message.clone(),
+            Hash::new_unique(),
+            vec![],
+        )
+        .is_err());
+        // Too many signatures
+        assert!(SanitizedTransaction::try_new_from_fields(
+            legacy_message.clone(),
+            Hash::new_unique(),
+            vec![
+                Signature::default(),
+                Signature::default(),
+                Signature::default()
+            ],
+        )
+        .is_err());
+        // Correct number of signatures.
+        assert!(SanitizedTransaction::try_new_from_fields(
+            legacy_message,
+            Hash::new_unique(),
+            vec![Signature::default(), Signature::default()]
+        )
+        .is_ok());
     }
 
     #[test]
@@ -466,7 +372,6 @@ mod tests {
         let sanitized = SanitizedTransaction::try_create(
             versioned_tx,
             MessageHash::Compute,
-            None,
             SimpleAddressLoader::Disabled,
             &HashSet::default(),
         )
