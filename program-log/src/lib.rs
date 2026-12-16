@@ -216,6 +216,16 @@ mod tests {
         logger.append(1_000_000_000);
 
         assert!(&*logger == "balance=100@".as_bytes());
+
+        let mut logger = Logger::<3>::default();
+        logger.append(&[1u8, 2u8]);
+
+        assert!(&*logger == "[1@".as_bytes());
+
+        let mut logger = Logger::<4>::default();
+        logger.append(&[1u8, 2u8]);
+
+        assert!(&*logger == "[1,@".as_bytes());
     }
 
     #[test]

@@ -614,23 +614,31 @@ macro_rules! impl_log_for_slice {
                 }
 
                 if offset > 1 {
-                    if offset + 2 >= length {
-                        // SAFETY: the buffer is checked to be non-empty and the `length`
-                        // represents the buffer length.
-                        unsafe {
-                            buffer.get_unchecked_mut(length - 1).write(TRUNCATED);
+                    let remaining = length - offset;
+
+                    if remaining <= 2 {
+                        // There is another value to print, but not enough space. Adds
+                        // a comma to indicate that there are more values if there is
+                        // space for it.
+                        if remaining == 2 {
+                            // SAFETY: there are two bytes remaining in the buffer.
+                            unsafe {
+                                buffer.get_unchecked_mut(offset).write(b',');
+                            }
                         }
+                        // The last character (`length - 1`) will be set to `TRUNCATED`
+                        // indicating that the value was truncated.
                         offset = length;
+
                         break;
-                    } else {
-                        // SAFETY: the buffer is checked to be non-empty and the `offset`
-                        // is smaller than the buffer length.
-                        unsafe {
-                            buffer.get_unchecked_mut(offset).write(b',');
-                            buffer.get_unchecked_mut(offset + 1).write(b' ');
-                        }
-                        offset += 2;
                     }
+
+                    // SAFETY: at least three bytes remain in the buffer.
+                    unsafe {
+                        buffer.get_unchecked_mut(offset).write(b',');
+                        buffer.get_unchecked_mut(offset + 1).write(b' ');
+                    }
+                    offset += 2;
                 }
 
                 offset += value.debug(&mut buffer[offset..]);
