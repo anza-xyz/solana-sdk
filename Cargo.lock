@@ -4226,7 +4226,7 @@ dependencies = [
 
 [[package]]
 name = "solana-program-log"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "solana-define-syscall",
  "solana-program-log-macro",
