@@ -13,13 +13,9 @@ pub use solana_define_syscall::{
 use {
     crate::InstructionView,
     core::{
-        marker::PhantomData,
-        mem::{offset_of, size_of, MaybeUninit},
-        ops::Deref,
-        ptr::{addr_of, addr_of_mut, copy_nonoverlapping},
-        slice::from_raw_parts,
+        marker::PhantomData, mem::MaybeUninit, ops::Deref, ptr::addr_of, slice::from_raw_parts,
     },
-    solana_account_view::{AccountView, RuntimeAccount},
+    solana_account_view::AccountView,
     solana_address::Address,
     solana_program_error::{ProgramError, ProgramResult},
 };
@@ -55,20 +51,18 @@ pub struct CpiAccount<'account> {
     /// Program that owns this account.
     owner: *const Address,
 
-    /// The epoch at which this account will next owe rent.
-    rent_epoch: u64,
+    /// Padding for the deprecated rent epoch field.
+    padding_rent_epoch: u64,
 
-    /// Transaction was signed by this account's key?
-    is_signer: u8,
-
-    /// Is the account writable?
-    is_writable: u8,
-
-    /// This account's data contains a loaded program (and is now read-only).
-    executable: u8,
-
-    /// Padding so the last 4 bytes can be seen as a `u32`.
-    _padding: u8,
+    /// Padding for the accounts flags:
+    /// - `is_signer` (1 byte)
+    /// - `is_writable` (1 byte)
+    /// - `executable` (1 byte)
+    /// - `padding` (1 byte)
+    ///
+    /// They are not used by the runtime, but are required to ensure layout
+    /// compatibility.
+    padding_flags: u32,
 
     /// The pointers to the `AccountView` data are only valid for as long as the
     /// `&'account AccountView` lives. Instead of holding a reference to the actual `AccountView`,
@@ -76,29 +70,6 @@ pub struct CpiAccount<'account> {
     /// actually holding one using a `PhantomData<&'account AccountView>`.
     _account_view: PhantomData<&'account AccountView>,
 }
-
-// Make sure the layout of `CpiAccount` and `RuntimeAccount` are compatible for the fields
-// that are copied over as a single value in `CpiAccount::init_from_account_view`.
-#[allow(clippy::arithmetic_side_effects)]
-const _: () = {
-    const RUNTIME_SIGNER_OFFSET: usize = offset_of!(RuntimeAccount, is_signer);
-    const CPI_SIGNER_OFFSET: usize = offset_of!(CpiAccount<'static>, is_signer);
-
-    assert!(
-        offset_of!(RuntimeAccount, is_writable) - RUNTIME_SIGNER_OFFSET
-            == offset_of!(CpiAccount<'static>, is_writable) - CPI_SIGNER_OFFSET
-    );
-
-    assert!(
-        offset_of!(RuntimeAccount, executable) - RUNTIME_SIGNER_OFFSET
-            == offset_of!(CpiAccount<'static>, executable) - CPI_SIGNER_OFFSET
-    );
-
-    assert!(
-        offset_of!(RuntimeAccount, padding) - RUNTIME_SIGNER_OFFSET
-            == offset_of!(CpiAccount<'static>, _padding) - CPI_SIGNER_OFFSET
-    );
-};
 
 impl<'account> From<&'account AccountView> for CpiAccount<'account> {
     fn from(account: &'account AccountView) -> Self {
@@ -130,16 +101,12 @@ impl<'account> CpiAccount<'account> {
             (*uninit_ptr).data_len = (*account_view_ptr).data_len;
             (*uninit_ptr).data = account_view_ptr.add(1) as *const u8;
             (*uninit_ptr).owner = addr_of!((*account_view_ptr).owner);
-            // The `rent_epoch` field is not present in the `AccountView` struct,
-            // since the value occurs after the variable data of the account in
-            // the runtime input data.
-            (*uninit_ptr).rent_epoch = 0;
-            // The `is_signer`, `is_writable`, and `executable` fields are contiguous in memory,
-            // so we can write them with a single operation. We copy an extra byte on purpose so
-            // it translates to 32-bit load/store operations.
-            let src = addr_of!((*account_view_ptr).is_signer);
-            let dst = addr_of_mut!((*uninit_ptr).is_signer);
-            copy_nonoverlapping(src, dst, size_of::<u32>());
+            // The `rent_epoch` field is deprecated and is not used by the runtime.
+            (*uninit_ptr).padding_rent_epoch = 0;
+            // The `is_signer`, `is_writable`, and `executable` fields are not used
+            // by the runtime. The runtime checks their values using the information
+            // in the `InstructionAccount` struct.
+            (*uninit_ptr).padding_flags = 0;
         }
     }
 }
@@ -845,11 +812,7 @@ mod tests {
         assert_eq!(cpi_account.data_len, 8);
         assert_eq!(cpi_account.data, account_view.data_ptr());
         assert_eq!(cpi_account.owner, unsafe { addr_of!((*account).owner) });
-        assert_eq!(cpi_account.rent_epoch, 0);
-        assert_eq!(cpi_account.is_signer, 1);
-        assert_eq!(cpi_account.is_writable, 0);
-        assert_eq!(cpi_account.executable, 0);
-        // The padding field should have the first byte from the `RuntimeAccount` padding.
-        assert_eq!(cpi_account._padding, 2);
+        assert_eq!(cpi_account.padding_rent_epoch, 0);
+        assert_eq!(cpi_account.padding_flags, 0);
     }
 }
