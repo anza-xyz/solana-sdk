@@ -3478,6 +3478,7 @@ dependencies = [
  "solana-frozen-abi-macro",
  "solana-instruction",
  "solana-sdk-ids",
+ "wincode",
 ]
 
 [[package]]
