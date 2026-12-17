@@ -684,6 +684,27 @@ pub fn set_return_data(data: &[u8]) {
 
 /// Get the return data from an invoked program.
 ///
+/// This function allocates a [`ReturnData`] struct on the stack and reads the return
+/// data into it using [`read_return_data`]. If there is no return data, this function
+/// returns `None`.
+#[inline]
+pub fn get_return_data() -> Option<ReturnData> {
+    #[cfg(any(target_os = "solana", target_arch = "bpf"))]
+    {
+        let mut return_data = MaybeUninit::uninit();
+        read_return_data(&mut return_data)?;
+        // SAFETY: A successful read initializes the output slot.
+        Some(unsafe { return_data.assume_init() })
+    }
+
+    #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
+    core::hint::black_box(None)
+}
+
+/// Read CPI return data directly into the provived `MaybeUninit<ReturnData>`, returning
+/// a reference to the initialized `ReturnData` if the read was successful, or `None` if
+/// there was no return data to read.
+///
 /// For every transaction there is a single buffer with maximum length
 /// [`MAX_RETURN_DATA`], paired with an [`Address`] representing the program ID of
 /// the program that most recently set the return data. Thus the return data is
@@ -712,34 +733,37 @@ pub fn set_return_data(data: &[u8]) {
 ///
 /// [rdp]: https://docs.anza.xyz/proposals/return-data
 #[inline]
-pub fn get_return_data() -> Option<ReturnData> {
+pub fn read_return_data(return_data: &mut MaybeUninit<ReturnData>) -> Option<&ReturnData> {
     #[cfg(any(target_os = "solana", target_arch = "bpf"))]
     {
-        const UNINIT_BYTE: MaybeUninit<u8> = MaybeUninit::<u8>::uninit();
-        let mut data = [UNINIT_BYTE; MAX_RETURN_DATA];
-        let mut program_id = MaybeUninit::<Address>::uninit();
+        let output = return_data.as_mut_ptr();
 
         let size = unsafe {
             sol_get_return_data(
-                data.as_mut_ptr() as *mut u8,
-                data.len() as u64,
-                program_id.as_mut_ptr() as *mut _ as *mut u8,
+                (&raw mut (*output).data) as *mut u8,
+                MAX_RETURN_DATA as u64,
+                (&raw mut (*output).program_id) as *mut _ as *mut u8,
             )
         };
 
         if size == 0 {
             None
         } else {
-            Some(ReturnData {
-                program_id: unsafe { program_id.assume_init() },
-                data,
-                size: core::cmp::min(size as usize, MAX_RETURN_DATA),
-            })
+            // SAFETY: The syscall wrote the program ID and the returned prefix and we are
+            // writing the size of the return data to the output slot. After this point,
+            // the `ReturnData` struct is fully initialized.
+            unsafe {
+                (&raw mut (*output).size).write(core::cmp::min(size as usize, MAX_RETURN_DATA));
+                Some(return_data.assume_init_ref())
+            }
         }
     }
 
     #[cfg(not(any(target_os = "solana", target_arch = "bpf")))]
-    core::hint::black_box(None)
+    {
+        let _ = return_data;
+        core::hint::black_box(None)
+    }
 }
 
 /// Struct to hold the return data from an invoked program.
@@ -763,6 +787,7 @@ impl ReturnData {
 
     /// Return the data set by the program.
     pub fn as_slice(&self) -> &[u8] {
+        // SAFETY: A successful read initialized the first `size` bytes.
         unsafe { from_raw_parts(self.data.as_ptr() as _, self.size) }
     }
 }
