@@ -3232,7 +3232,7 @@ dependencies = [
 
 [[package]]
 name = "solana-address"
-version = "2.9.1"
+version = "2.10.0"
 dependencies = [
  "anyhow",
  "arbitrary",

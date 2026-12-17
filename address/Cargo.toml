@@ -2,7 +2,7 @@
 name = "solana-address"
 description = "Solana account addresses"
 documentation = "https://docs.rs/solana-address"
-version = "2.9.1"
+version = "2.10.0"
 rust-version = { workspace = true }
 authors = { workspace = true }
 repository = { workspace = true }
