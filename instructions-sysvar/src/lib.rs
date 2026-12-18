@@ -135,7 +135,9 @@ fn serialize_instructions(
             .map_err(|_| InstructionsSysvarError::InstructionIndexOutOfBounds)?;
         let start = 2 + (2 * i);
         data[start..start + 2].copy_from_slice(&start_instruction_offset.to_le_bytes());
-        append_u16(&mut data, instruction.accounts.len() as u16);
+        let num_accounts = u16::try_from(instruction.accounts.len())
+            .map_err(|_| InstructionsSysvarError::InstructionIndexOutOfBounds)?;
+        append_u16(&mut data, num_accounts);
         for account_meta in &instruction.accounts {
             let mut account_meta_flags = InstructionsSysvarAccountMeta::empty();
             if account_meta.is_signer {
@@ -149,7 +151,9 @@ fn serialize_instructions(
         }
 
         append_slice(&mut data, instruction.program_id.as_ref());
-        append_u16(&mut data, instruction.data.len() as u16);
+        let data_len = u16::try_from(instruction.data.len())
+            .map_err(|_| InstructionsSysvarError::InstructionIndexOutOfBounds)?;
+        append_u16(&mut data, data_len);
         append_slice(&mut data, instruction.data);
     }
     Ok(data)
@@ -690,6 +694,47 @@ mod tests {
         );
         assert_eq!(
             construct_instructions_data(&instructions),
+            Err(InstructionsSysvarError::InstructionIndexOutOfBounds)
+        );
+    }
+
+    #[test]
+    fn test_serialize_instructions_rejects_length_overflow() {
+        let program_id = Address::new_unique();
+        let account_key = Address::new_unique();
+
+        // data length of the last instruction does not fit in a u16
+        let data = vec![0; u16::MAX as usize + 1];
+        let instructions = [BorrowedInstruction {
+            program_id: &program_id,
+            accounts: vec![],
+            data: &data,
+        }];
+        assert_eq!(
+            serialize_instructions(&instructions),
+            Err(InstructionsSysvarError::InstructionIndexOutOfBounds)
+        );
+        assert!(serialize_instructions(&[BorrowedInstruction {
+            program_id: &program_id,
+            accounts: vec![],
+            data: &data[..u16::MAX as usize],
+        }])
+        .is_ok());
+
+        // account count of the last instruction does not fit in a u16
+        let instructions = [BorrowedInstruction {
+            program_id: &program_id,
+            accounts: (0..u16::MAX as usize + 1)
+                .map(|_| BorrowedAccountMeta {
+                    pubkey: &account_key,
+                    is_signer: false,
+                    is_writable: false,
+                })
+                .collect(),
+            data: &[],
+        }];
+        assert_eq!(
+            serialize_instructions(&instructions),
             Err(InstructionsSysvarError::InstructionIndexOutOfBounds)
         );
     }
