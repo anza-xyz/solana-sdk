@@ -193,15 +193,34 @@ impl Rent {
         // to prevent overflow.
 
         #[allow(deprecated)]
-        if (self.lamports_per_byte > CURRENT_MAX_LAMPORTS_PER_BYTE
-            && self.exemption_threshold == CURRENT_EXEMPTION_THRESHOLD)
-            || (self.lamports_per_byte > SIMD0194_MAX_LAMPORTS_PER_BYTE
-                && self.exemption_threshold == SIMD0194_EXEMPTION_THRESHOLD)
-        {
-            return None;
+        if self.exemption_threshold == CURRENT_EXEMPTION_THRESHOLD {
+            if self.lamports_per_byte > CURRENT_MAX_LAMPORTS_PER_BYTE {
+                return None;
+            }
+            return Some(self.minimum_balance_unchecked(data_len));
+        } else if self.exemption_threshold == SIMD0194_EXEMPTION_THRESHOLD {
+            if self.lamports_per_byte > SIMD0194_MAX_LAMPORTS_PER_BYTE {
+                return None;
+            }
+            return Some(self.minimum_balance_unchecked(data_len));
         }
 
-        Some(self.minimum_balance_unchecked(data_len))
+        #[cfg(not(target_arch = "bpf"))]
+        {
+            let base = ACCOUNT_STORAGE_OVERHEAD
+                .checked_add(data_len as u64)?
+                .checked_mul(self.lamports_per_byte)?;
+            #[allow(deprecated)]
+            let threshold = f64::from_le_bytes(self.exemption_threshold);
+            let result = base as f64 * threshold;
+            // 2^64 is the smallest f64 that cannot fit in u64.
+            if !result.is_finite() || result < 0.0 || result >= 18_446_744_073_709_551_616.0 {
+                return None;
+            }
+            Some(result as u64)
+        }
+        #[cfg(target_arch = "bpf")]
+        panic!("Floating-point operations are not supported on BPF targets");
     }
 
     /// Whether a given balance and data length would be exempt.
@@ -257,6 +276,43 @@ mod tests {
     fn test_exemption_threshold() {
         assert_eq!(1f64.to_le_bytes(), SIMD0194_EXEMPTION_THRESHOLD);
         assert_eq!(2f64.to_le_bytes(), CURRENT_EXEMPTION_THRESHOLD);
+    }
+
+    #[test]
+    fn test_try_minimum_balance_custom_threshold_overflow() {
+        #[allow(deprecated)]
+        let overflow_mul = Rent {
+            lamports_per_byte: u64::MAX,
+            exemption_threshold: 3.0f64.to_le_bytes(),
+            burn_percent: 0,
+        };
+        assert_eq!(overflow_mul.try_minimum_balance(0), None);
+
+        #[allow(deprecated)]
+        let overflow_float = Rent {
+            lamports_per_byte: u64::MAX / ACCOUNT_STORAGE_OVERHEAD,
+            exemption_threshold: 3.0f64.to_le_bytes(),
+            burn_percent: 0,
+        };
+        assert_eq!(overflow_float.try_minimum_balance(0), None);
+
+        for invalid_threshold in [f64::NAN, f64::INFINITY, -1.0f64] {
+            #[allow(deprecated)]
+            let invalid = Rent {
+                lamports_per_byte: 1000,
+                exemption_threshold: invalid_threshold.to_le_bytes(),
+                burn_percent: 0,
+            };
+            assert_eq!(invalid.try_minimum_balance(0), None);
+        }
+
+        #[allow(deprecated)]
+        let valid = Rent {
+            lamports_per_byte: 1000,
+            exemption_threshold: 3.0f64.to_le_bytes(),
+            burn_percent: 0,
+        };
+        assert_eq!(valid.try_minimum_balance(0), Some(ACCOUNT_STORAGE_OVERHEAD * 1000 * 3));
     }
 
     proptest! {
