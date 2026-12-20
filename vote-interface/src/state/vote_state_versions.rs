@@ -226,7 +226,7 @@ mod tests {
     use {
         super::*,
         crate::state::{
-            vote_state_v5::{VOTE_STATE_V5_DISCRIMINANT, VOTE_STATE_V5_SIZE},
+            vote_state_v5::{Location, VOTE_STATE_V5_DISCRIMINANT, VOTE_STATE_V5_SIZE},
             VoteInit, VoteInitV2, BLS_PUBLIC_KEY_COMPRESSED_SIZE, DEFAULT_PRIOR_VOTERS_OFFSET,
         },
         rand::Rng,
@@ -352,6 +352,7 @@ mod tests {
             Pubkey::default(),
             Pubkey::default(),
             &Clock::default(),
+            Location::new(6_378_137, 0, 0).unwrap(),
         );
         state.write_account_data(&mut data).unwrap();
         assert_eq!(&data[..4], &VOTE_STATE_V5_DISCRIMINANT.to_le_bytes());
