@@ -19,6 +19,8 @@ use {
 #[cfg(feature = "seed-derivable")]
 pub mod seed_derivable;
 pub mod signable;
+pub mod typed;
+pub use typed::MlDsa44Keypair;
 
 /// A vanilla Ed25519 key pair
 #[derive(Debug)]
