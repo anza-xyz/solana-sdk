@@ -155,7 +155,6 @@ impl VoteStateV5 {
     }
 
     pub fn from_v4(
-        clock: &Clock,
         vote_state_v4: VoteStateV4,
         location: Location,
     ) -> Result<Self, InstructionError> {
@@ -163,12 +162,9 @@ impl VoteStateV5 {
             .bls_pubkey_compressed
             .ok_or(InstructionError::InvalidAccountData)?;
 
-        // V5 stores a single authorized voter: keep the one active in the current epoch
         let authorized_voter = vote_state_v4
             .authorized_voters
-            .iter()
-            .rev()
-            .find(|(&epoch, _)| epoch <= clock.epoch)
+            .last()
             .map(|(&epoch, &pubkey)| AuthorizedVoter { epoch, pubkey })
             .ok_or(InstructionError::InvalidAccountData)?;
 
@@ -659,10 +655,6 @@ mod tests {
     #[test]
     fn from_v4_preserves_vote_account_state() {
         let location = test_location();
-        let clock = Clock {
-            epoch: 42,
-            ..Clock::default()
-        };
         let mut v4 = VoteStateV4 {
             node_pubkey: Pubkey::new_unique(),
             authorized_withdrawer: Pubkey::new_unique(),
@@ -697,7 +689,7 @@ mod tests {
             v4.authorized_voters.insert(voter.epoch, voter.pubkey);
         }
 
-        let v5 = VoteStateV5::from_v4(&clock, v4.clone(), location).unwrap();
+        let v5 = VoteStateV5::from_v4(v4.clone(), location).unwrap();
         assert_eq!(v5.node_pubkey, v4.node_pubkey);
         assert_eq!(v5.authorized_withdrawer, v4.authorized_withdrawer);
         assert_eq!(
@@ -711,8 +703,8 @@ mod tests {
         assert_eq!(v5.latest_vote.get(), Some(NullableSlot(75)));
         assert_eq!(v5.root_slot.get(), Some(NullableSlot(70)));
         assert_eq!(v5.last_timestamp, v4.last_timestamp);
-        // The voter active at the current epoch is kept; future voters are dropped.
-        assert_eq!(v5.authorized_voter(), &voters[1]);
+        // V5 stores a single authorized voter: the latest one is kept.
+        assert_eq!(v5.authorized_voter(), &voters[3]);
         assert_eq!(v5.inflation_rewards_commission_bps, Commission::new(123));
         assert_eq!(v5.block_revenue_commission_bps, Commission::new(456));
 
@@ -746,12 +738,8 @@ mod tests {
             ..VoteStateV4::default()
         };
         v4.authorized_voters.insert(voter.epoch, voter.pubkey);
-        let clock = Clock {
-            epoch: 50,
-            ..Clock::default()
-        };
 
-        let v5 = VoteStateV5::from_v4(&clock, v4, test_location()).unwrap();
+        let v5 = VoteStateV5::from_v4(v4, test_location()).unwrap();
         assert_eq!(v5.authorized_voter(), &voter);
         assert!(v5.accumulated_lamports_ref().unwrap().entries().is_empty());
         assert_eq!(v5.latest_vote.get(), None);
@@ -762,17 +750,13 @@ mod tests {
 
     #[test]
     fn from_v4_rejects_invalid_inputs() {
-        let clock = Clock {
-            epoch: 5,
-            ..Clock::default()
-        };
         let location = test_location();
         let mut v4 = VoteStateV4::default();
         v4.authorized_voters.insert(0, Pubkey::new_unique());
         assert!(v4.bls_pubkey_compressed.is_none());
         // cannot build v5 if no bls pubkey is specified
         assert_eq!(
-            VoteStateV5::from_v4(&clock, v4.clone(), location),
+            VoteStateV5::from_v4(v4.clone(), location),
             Err(InstructionError::InvalidAccountData)
         );
 
@@ -787,18 +771,18 @@ mod tests {
         assert!(v4.epoch_credits.len() > MAX_EPOCH_CREDITS_HISTORY);
         // cannot build v5 as more than `MAX_EPOCH_CREDITS_HISTORY` epoch_credits.
         assert_eq!(
-            VoteStateV5::from_v4(&clock, v4.clone(), location),
+            VoteStateV5::from_v4(v4.clone(), location),
             Err(InstructionError::InvalidAccountData)
         );
         v4.epoch_credits.pop();
         assert!(v4.epoch_credits.len() <= MAX_EPOCH_CREDITS_HISTORY);
-        assert!(VoteStateV5::from_v4(&clock, v4.clone(), location).is_ok());
+        assert!(VoteStateV5::from_v4(v4.clone(), location).is_ok());
 
-        // cannot build v5 if no authorized voter is active at the current epoch.
-        let mut future_only = v4.clone();
-        future_only.authorized_voters = AuthorizedVoters::new(6, Pubkey::new_unique());
+        // cannot build v5 if there is no authorized voter.
+        let mut no_voters = v4.clone();
+        no_voters.authorized_voters = AuthorizedVoters::default();
         assert_eq!(
-            VoteStateV5::from_v4(&clock, future_only, location),
+            VoteStateV5::from_v4(no_voters, location),
             Err(InstructionError::InvalidAccountData)
         );
     }
