@@ -22,6 +22,7 @@ bincode = [
     "dep:solana-system-interface",
     "serde",
     "solana-instruction/bincode",
+    "solana-pubkey/curve25519",
     "solana-system-interface/bincode",
 ]
 dev-context-only-utils = [
@@ -57,6 +58,7 @@ wincode = [
     "dep:wincode",
     "solana-instruction/wincode",
     "solana-nullable/wincode",
+    "solana-pubkey/curve25519",
     "solana-pubkey/wincode",
     "solana-system-interface/wincode",
     "wincode/alloc",
