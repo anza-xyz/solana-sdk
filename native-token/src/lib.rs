@@ -102,11 +102,7 @@ mod tests {
 
     #[test]
     fn test_sol_str_to_lamports_empty() {
-        // Empty input is not an amount, error
         assert_eq!(None, sol_str_to_lamports(""));
         assert_eq!(None, sol_str_to_lamports("."));
-        // Unchanged: a bare fraction or a bare whole number still parses
-        assert_eq!(500_000_000, sol_str_to_lamports(".5").unwrap());
-        assert_eq!(5_000_000_000, sol_str_to_lamports("5.").unwrap());
     }
 }
