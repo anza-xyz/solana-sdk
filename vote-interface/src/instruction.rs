@@ -14,8 +14,8 @@ use {
 };
 use {
     crate::state::{
-        VoteAuthorize, VoteAuthorizeCheckedWithSeedArgs, VoteAuthorizeWithSeedArgs, VoteInit,
-        VoteInitV2, VoteStateV4,
+        RegisterMlDsa44PubkeyArgs, VoteAuthorize, VoteAuthorizeCheckedWithSeedArgs,
+        VoteAuthorizeWithSeedArgs, VoteInit, VoteInitV2, VoteStateV4,
     },
     solana_pubkey::Pubkey,
 };
@@ -33,7 +33,7 @@ pub enum CommissionKind {
 #[cfg_attr(
     feature = "stable-abi",
     frozen_abi(
-        abi_digest = "9ez1GaXDf8tyJi3kMd7jKqp6cYWV3EEd1ar4zHUJ4Hrj",
+        abi_digest = "6GrMvYgtH256QeaS1u5gnqpQ5ydmAXEaVKHstNgmyeQ5",
         abi_serializer = ["bincode", "wincode"]
     ),
     derive(StableAbi, StableAbiSample)
@@ -238,6 +238,29 @@ pub enum VoteInstruction {
     /// section of the
     /// [SIMD](https://github.com/solana-foundation/solana-improvement-documents/pull/674).
     UpdateLocation { x: i32, y: i32, z: i32 },
+
+    /// Register or replace the ML-DSA-44 public key for post-quantum
+    /// finalization votes (SIMD-0772).
+    ///
+    /// The encoded instruction is 3,736 bytes and requires a transaction
+    /// format large enough to carry the full key and proof.
+    ///
+    /// # Account references
+    ///   0. `[]` Vote account
+    ///   1. `[WRITE]` ML-DSA-44 registration PDA
+    ///   2. `[SIGNER]` Vote account withdraw authority
+    ///   3. `[SIGNER, WRITE]` System account funding rent exemption (may be the withdraw authority)
+    ///   4. `[]` System program
+    RegisterMlDsa44Pubkey(Box<RegisterMlDsa44PubkeyArgs>),
+
+    /// Close the ML-DSA-44 registration PDA and refund its balance (SIMD-0772).
+    ///
+    /// # Account references
+    ///   0. `[]` Vote account
+    ///   1. `[WRITE]` ML-DSA-44 registration PDA
+    ///   2. `[SIGNER]` Vote account withdraw authority
+    ///   3. `[WRITE]` Recipient of the balance (must differ from the PDA)
+    UnregisterMlDsa44Pubkey,
 }
 
 #[cfg(all(feature = "bincode", not(feature = "wincode")))]
@@ -594,6 +617,59 @@ pub fn update_location(
     )
 }
 
+/// Derives the registration PDA and bump for a vote account's finalization key.
+#[cfg(any(feature = "bincode", feature = "wincode"))]
+pub fn derive_ml_dsa_44_pubkey_address(vote_pubkey: &Pubkey) -> (Pubkey, u8) {
+    Pubkey::find_program_address(
+        &[vote_pubkey.as_ref(), b"pq_finalization_vote_pubkey"],
+        &id(),
+    )
+}
+
+#[cfg(any(feature = "bincode", feature = "wincode"))]
+pub fn register_ml_dsa_44_pubkey(
+    vote_pubkey: &Pubkey,
+    authorized_withdrawer_pubkey: &Pubkey,
+    payer_pubkey: &Pubkey,
+    args: RegisterMlDsa44PubkeyArgs,
+) -> Instruction {
+    let (registration_pubkey, _) = derive_ml_dsa_44_pubkey_address(vote_pubkey);
+    let account_metas = vec![
+        AccountMeta::new_readonly(*vote_pubkey, false),
+        AccountMeta::new(registration_pubkey, false),
+        AccountMeta::new_readonly(*authorized_withdrawer_pubkey, true),
+        AccountMeta::new(*payer_pubkey, true),
+        AccountMeta::new_readonly(system_program::id(), false),
+    ];
+
+    create_instruction(
+        id(),
+        &VoteInstruction::RegisterMlDsa44Pubkey(Box::new(args)),
+        account_metas,
+    )
+}
+
+#[cfg(any(feature = "bincode", feature = "wincode"))]
+pub fn unregister_ml_dsa_44_pubkey(
+    vote_pubkey: &Pubkey,
+    authorized_withdrawer_pubkey: &Pubkey,
+    recipient_pubkey: &Pubkey,
+) -> Instruction {
+    let (registration_pubkey, _) = derive_ml_dsa_44_pubkey_address(vote_pubkey);
+    let account_metas = vec![
+        AccountMeta::new_readonly(*vote_pubkey, false),
+        AccountMeta::new(registration_pubkey, false),
+        AccountMeta::new_readonly(*authorized_withdrawer_pubkey, true),
+        AccountMeta::new(*recipient_pubkey, false),
+    ];
+
+    create_instruction(
+        id(),
+        &VoteInstruction::UnregisterMlDsa44Pubkey,
+        account_metas,
+    )
+}
+
 #[cfg(any(feature = "bincode", feature = "wincode"))]
 pub fn withdraw(
     vote_pubkey: &Pubkey,
@@ -613,6 +689,13 @@ pub fn withdraw(
 #[cfg(all(test, feature = "bincode"))]
 mod tests {
     use super::*;
+
+    fn registration_args() -> RegisterMlDsa44PubkeyArgs {
+        RegisterMlDsa44PubkeyArgs {
+            public_key: [1; 1312],
+            proof_of_possession: [2; 2420],
+        }
+    }
 
     #[test]
     fn test_wire_indexes() {
@@ -673,6 +756,11 @@ mod tests {
             ),
             (VoteInstruction::DepositDelegatorRewards { deposit: 0 }, 19),
             (VoteInstruction::UpdateLocation { x: 0, y: 0, z: 0 }, 20),
+            (
+                VoteInstruction::RegisterMlDsa44Pubkey(Box::new(registration_args())),
+                21,
+            ),
+            (VoteInstruction::UnregisterMlDsa44Pubkey, 22),
         ] {
             let bytes = bincode::serialize(&ix).unwrap();
             assert_eq!(
@@ -682,6 +770,75 @@ mod tests {
             #[cfg(feature = "wincode")]
             assert_eq!(wincode::serialize(&ix).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn test_register_ml_dsa_44_pubkey_encoding() {
+        let vote = Pubkey::new_unique();
+        let withdrawer = Pubkey::new_unique();
+        let mut data =
+            register_ml_dsa_44_pubkey(&vote, &withdrawer, &withdrawer, registration_args()).data;
+        assert_eq!(data.len(), 3736);
+        assert_eq!(data[..4], 21u32.to_le_bytes());
+        assert_eq!(data[4..1316], [1; 1312]);
+        assert_eq!(data[1316..], [2; 2420]);
+
+        // Both decoders must reject a proof of possession missing its final byte.
+        assert!(bincode::deserialize::<VoteInstruction>(&data[..3735]).is_err());
+        #[cfg(feature = "wincode")]
+        assert!(wincode::deserialize::<VoteInstruction>(&data[..3735]).is_err());
+
+        let expected = VoteInstruction::RegisterMlDsa44Pubkey(Box::new(registration_args()));
+        data.push(0xff);
+        for bytes in [&data[..3736], &data[..]] {
+            assert_eq!(
+                bincode::deserialize::<VoteInstruction>(bytes).unwrap(),
+                expected
+            );
+            #[cfg(feature = "wincode")]
+            assert_eq!(
+                wincode::deserialize::<VoteInstruction>(bytes).unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn test_ml_dsa_44_pubkey_accounts() {
+        let vote = Pubkey::new_unique();
+        let withdrawer = Pubkey::new_unique();
+        let (pda, _) =
+            Pubkey::find_program_address(&[vote.as_ref(), b"pq_finalization_vote_pubkey"], &id());
+
+        for payer in [Pubkey::new_unique(), withdrawer] {
+            let register =
+                register_ml_dsa_44_pubkey(&vote, &withdrawer, &payer, registration_args());
+            assert_eq!(register.program_id, id());
+            assert_eq!(
+                register.accounts,
+                [
+                    AccountMeta::new_readonly(vote, false),
+                    AccountMeta::new(pda, false),
+                    AccountMeta::new_readonly(withdrawer, true),
+                    AccountMeta::new(payer, true),
+                    AccountMeta::new_readonly(system_program::id(), false),
+                ]
+            );
+        }
+
+        let recipient = Pubkey::new_unique();
+        let unregister = unregister_ml_dsa_44_pubkey(&vote, &withdrawer, &recipient);
+        assert_eq!(unregister.program_id, id());
+        assert_eq!(
+            unregister.accounts,
+            [
+                AccountMeta::new_readonly(vote, false),
+                AccountMeta::new(pda, false),
+                AccountMeta::new_readonly(withdrawer, true),
+                AccountMeta::new(recipient, false),
+            ]
+        );
+        assert_eq!(unregister.data, 22u32.to_le_bytes());
     }
 
     #[test]
