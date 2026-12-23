@@ -148,6 +148,7 @@ pub use {
 #[cfg(feature = "std")]
 pub mod sanitized;
 pub mod versioned;
+pub use versioned::v2;
 
 #[cfg(feature = "verify")]
 /// Verifies each signature against its corresponding account key.

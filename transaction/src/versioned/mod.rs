@@ -1,4 +1,5 @@
-//! Defines a transaction which supports multiple versions of messages.
+//! Use [`AnyTransaction`] to handle all wire versions, [`VersionedTransaction`]
+//! for legacy, v0 and v1, and [`v2::Transaction`] for typed signatures.
 
 #[cfg(feature = "stable-abi")]
 use solana_frozen_abi_macro::{frozen_abi, AbiExample, StableAbi};
@@ -35,7 +36,10 @@ use {
     solana_short_vec as short_vec,
 };
 
+mod any;
 pub mod sanitized;
+pub mod v2;
+pub use any::AnyTransaction;
 
 /// Type that serializes to the string "legacy"
 #[cfg_attr(

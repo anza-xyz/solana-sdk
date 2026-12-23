@@ -1,6 +1,6 @@
 [package]
 name = "solana-signature"
-description = "Solana 64-byte signature type"
+description = "Solana Ed25519 and typed transaction signatures"
 documentation = "https://docs.rs/solana-signature"
 version = "3.6.0"
 rust-version = { workspace = true }
@@ -31,18 +31,20 @@ parallel = ["std", "batch-verify", "dep:rayon"]
 rand = ["dep:rand"]
 serde = ["dep:serde", "dep:serde_derive", "dep:serde-big-array"]
 std = ["alloc", "serde?/std", "wincode?/std"]
-verify = ["dep:solana-ed25519"]
+verify = ["dep:solana-ed25519", "dep:ml-dsa", "dep:solana-address"]
 wincode = ["dep:wincode"]
 
 [dependencies]
 bytemuck = { workspace = true, optional = true }
 bytemuck_derive = { workspace = true, optional = true }
 five8 = { workspace = true }
+ml-dsa = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde-big-array = { workspace = true, optional = true }
 serde_derive = { workspace = true, optional = true }
+solana-address = { workspace = true, features = ["curve25519"], optional = true }
 solana-ed25519 = { workspace = true, optional = true }
 solana-frozen-abi = { workspace = true, optional = true }
 solana-frozen-abi-macro = { workspace = true, optional = true }
