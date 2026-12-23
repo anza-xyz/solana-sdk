@@ -154,7 +154,10 @@ extern crate std;
 
 #[cfg(test)]
 mod tests {
-    use super::{Argument, Logger};
+    use {
+        super::{logger::Log, Argument, Logger},
+        core::mem::MaybeUninit,
+    };
 
     /// Helper macro to generate test cases for numeric types.
     ///
@@ -537,6 +540,87 @@ mod tests {
 
         logger.append_with_args("test", &[Argument::TruncateEnd(3)]);
         assert!(&*logger == "..@".as_bytes());
+    }
+
+    #[test]
+    fn test_logger_with_truncate_multibyte() {
+        let mut logger = Logger::<20>::default();
+
+        // The cut falls inside of the first 'é'.
+        logger.append_with_args("solanaééé-program", &[Argument::TruncateEnd(10)]);
+        assert_eq!(core::str::from_utf8(&logger), Ok("solana..."));
+
+        logger.clear();
+
+        // The cut falls right after the first 'é'.
+        logger.append_with_args("solanaééé-program", &[Argument::TruncateEnd(11)]);
+        assert_eq!(core::str::from_utf8(&logger), Ok("solanaé..."));
+
+        logger.clear();
+
+        // The cut falls inside of the 'é'.
+        logger.append_with_args("programé", &[Argument::TruncateStart(4)]);
+        assert_eq!(core::str::from_utf8(&logger), Ok("..."));
+
+        logger.clear();
+
+        // The cut falls right before the 'é'.
+        logger.append_with_args("programé", &[Argument::TruncateStart(5)]);
+        assert_eq!(core::str::from_utf8(&logger), Ok("...é"));
+    }
+
+    #[test]
+    fn test_logger_truncated_multibyte() {
+        // The 'é' is only partially copied.
+        let mut logger = Logger::<6>::default();
+        logger.append("name=é");
+        assert_eq!(core::str::from_utf8(&logger), Ok("name=@"));
+
+        // The '語' is partially copied, so the marker replaces both of its bytes.
+        let mut logger = Logger::<7>::default();
+        logger.append("name=語");
+        assert_eq!(core::str::from_utf8(&logger), Ok("name=@@"));
+
+        // The 'é' fits, but there is no space for the next value.
+        let mut logger = Logger::<7>::default();
+        logger.append("name=é");
+        assert_eq!(core::str::from_utf8(&logger), Ok("name=é"));
+        logger.append("x");
+        assert_eq!(core::str::from_utf8(&logger), Ok("name=@@"));
+
+        // No space for the closing quote.
+        let mut logger = Logger::<4>::default();
+        logger.append(&["é"]);
+        assert_eq!(core::str::from_utf8(&logger), Ok("[\"@@"));
+
+        // No space for the closing bracket.
+        let mut logger = Logger::<5>::default();
+        logger.append(&["é"]);
+        assert_eq!(core::str::from_utf8(&logger), Ok("[\"é@"));
+    }
+
+    #[test]
+    fn test_log_str_truncation_is_valid_utf8() {
+        const VALUE: &str = "aé語🦀é語a🦀";
+
+        fn check<T: Log>(value: T, length: usize, args: &[Argument]) {
+            let mut buffer = [MaybeUninit::<u8>::uninit(); 64];
+            let written = value.write_with_args(&mut buffer[..length], args);
+            assert!(written <= length);
+            // SAFETY: the first `written` bytes of the buffer are initialized.
+            let output = unsafe { &*(&buffer[..written] as *const _ as *const [u8]) };
+            assert!(core::str::from_utf8(output).is_ok(), "{output:?}");
+        }
+
+        for length in 0..=64 {
+            check(VALUE, length, &[]);
+            check(&[VALUE, VALUE], length, &[]);
+
+            for size in 0..=64 {
+                check(VALUE, length, &[Argument::TruncateEnd(size)]);
+                check(VALUE, length, &[Argument::TruncateStart(size)]);
+            }
+        }
     }
 
     #[test]
