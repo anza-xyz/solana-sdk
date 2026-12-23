@@ -729,6 +729,20 @@ mod tests {
 
         assert!(&*logger == "fal@".as_bytes());
     }
+
+    #[test]
+    #[cfg(feature = "macro")]
+    fn test_log_cu_usage_on_host() {
+        #[crate::log_cu_usage(crate = crate)]
+        fn add(a: u64, b: u64) -> u64 {
+            a + b
+        }
+
+        // There are no compute units to measure on the host, but the function
+        // should still run.
+        assert_eq!(add(1, 2), 3);
+    }
+
     #[test]
     #[cfg(feature = "std")]
     #[allow(invalid_from_utf8)]
