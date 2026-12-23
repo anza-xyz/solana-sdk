@@ -9,7 +9,7 @@ const SOL_DECIMALS: usize = 9;
 
 /// Convert native tokens (SOL) into fractional native tokens (lamports)
 pub fn sol_str_to_lamports(sol_str: &str) -> Option<u64> {
-    if sol_str == "." {
+    if sol_str.is_empty() || sol_str == "." {
         None
     } else {
         let (sol, lamports) = sol_str.split_once('.').unwrap_or((sol_str, ""));
@@ -98,5 +98,11 @@ mod tests {
         // Non-ASCII character straddling the ninth byte, error (not panic)
         assert_eq!(None, sol_str_to_lamports("0.12345678é"));
         assert_eq!(None, sol_str_to_lamports("0.1234567€"));
+    }
+
+    #[test]
+    fn test_sol_str_to_lamports_empty() {
+        assert_eq!(None, sol_str_to_lamports(""));
+        assert_eq!(None, sol_str_to_lamports("."));
     }
 }
