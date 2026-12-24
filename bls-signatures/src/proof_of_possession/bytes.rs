@@ -1,5 +1,5 @@
 #[cfg(feature = "bytemuck")]
-use bytemuck::{Pod, PodInOption, Zeroable, ZeroableInOption};
+use bytemuck::{Pod, Zeroable, ZeroableInOption};
 #[cfg(feature = "wincode")]
 use wincode::{SchemaRead, SchemaWrite};
 use {
@@ -82,6 +82,9 @@ impl_from_str!(
 // `bytemuck::Zeroable` can only be derived for power-of-two length byte arrays.
 // Directly implement these traits for types that are simple wrappers around
 // byte arrays.
+//
+// `PodInOption` must not be implemented: byte arrays have no niche, so an `Option` of
+// one has a separate discriminant, for which most bit patterns are invalid.
 #[cfg(feature = "bytemuck")]
 mod bytemuck_impls {
     use super::*;
@@ -89,10 +92,8 @@ mod bytemuck_impls {
     unsafe impl Zeroable for ProofOfPossessionCompressed {}
     unsafe impl Pod for ProofOfPossessionCompressed {}
     unsafe impl ZeroableInOption for ProofOfPossessionCompressed {}
-    unsafe impl PodInOption for ProofOfPossessionCompressed {}
 
     unsafe impl Zeroable for ProofOfPossession {}
     unsafe impl Pod for ProofOfPossession {}
     unsafe impl ZeroableInOption for ProofOfPossession {}
-    unsafe impl PodInOption for ProofOfPossession {}
 }

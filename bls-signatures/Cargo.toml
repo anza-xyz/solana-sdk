@@ -60,6 +60,7 @@ criterion = { workspace = true }
 hex = { workspace = true }
 solana-bls-signatures = { path = ".", features = ["std"] }
 solana-keypair = { workspace = true }
+static_assertions = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]
