@@ -6,7 +6,7 @@ use {
     log::*,
     std::{
         fs::{self, File},
-        io::{self, BufWriter, Read},
+        io::{self, BufWriter, Read, Write},
         path::Path,
         str::FromStr,
         time::{Duration, Instant},
@@ -229,12 +229,7 @@ pub fn download_file_with_headers<'a, 'b, S: AsRef<str>>(
     };
 
     File::create(&temp_destination_file)
-        .and_then(|mut file| {
-            std::io::copy(
-                &mut source,
-                &mut BufWriter::with_capacity(8_000_000, &mut file),
-            )
-        })
+        .and_then(|file| copy_buffered(&mut source, file))
         .map_err(|err| format!("Unable to write {temp_destination_file:?}: {err:?}"))?;
 
     source.progress_bar.finish_and_clear();
@@ -250,4 +245,35 @@ pub fn download_file_with_headers<'a, 'b, S: AsRef<str>>(
         .map_err(|err| format!("Unable to rename: {err:?}"))?;
 
     Ok(())
+}
+
+/// Copies everything from `source` to `destination` through a large buffer.
+fn copy_buffered(source: &mut impl Read, destination: impl Write) -> io::Result<()> {
+    let mut writer = BufWriter::with_capacity(8_000_000, destination);
+    io::copy(source, &mut writer)?;
+    // Dropping a `BufWriter` ignores errors from writing its last bytes.
+    writer.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct FullDisk;
+
+    impl Write for FullDisk {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::StorageFull.into())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn copy_buffered_reports_failed_final_write() {
+        let error = copy_buffered(&mut [7u8; 100].as_slice(), FullDisk).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    }
 }
