@@ -120,6 +120,10 @@ mod target_arch {
         type Point = Self;
 
         fn multiscalar_multiply(scalars: &[PodScalar], points: &[Self]) -> Option<Self> {
+            if scalars.len() != points.len() {
+                return None;
+            }
+
             let scalars = scalars
                 .iter()
                 .map(|scalar| Scalar::try_from(scalar).ok())
@@ -229,6 +233,10 @@ mod target_arch {
         scalars: &[PodScalar],
         points: &[PodEdwardsPoint],
     ) -> Option<PodEdwardsPoint> {
+        if scalars.len() != points.len() {
+            return None;
+        }
+
         let mut result_point = PodEdwardsPoint::zeroed();
         let result = unsafe {
             solana_define_syscall::definitions::sol_curve_multiscalar_mul(
@@ -384,5 +392,18 @@ mod tests {
             multiscalar_multiply_edwards(&[scalar_a, scalar_b], &[point_x, point_y]).unwrap();
 
         assert_eq!(basic_product, msm_product);
+    }
+
+    #[test]
+    fn test_multiscalar_multiplication_edwards_length_mismatch() {
+        let mut one = [0u8; 32];
+        one[0] = 1;
+        let scalar = PodScalar(one);
+        let point = PodEdwardsPoint(G.compress().to_bytes());
+
+        assert!(multiscalar_multiply_edwards(&[scalar], &[point, point]).is_none());
+        assert!(multiscalar_multiply_edwards(&[scalar, scalar], &[point]).is_none());
+        assert!(multiscalar_multiply_edwards(&[], &[point]).is_none());
+        assert!(multiscalar_multiply_edwards(&[scalar], &[]).is_none());
     }
 }
