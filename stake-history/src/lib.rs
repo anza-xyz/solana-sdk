@@ -187,9 +187,23 @@ impl StakeHistory {
     }
 
     pub fn get(&self, epoch: Epoch) -> Option<&StakeHistoryEntry> {
-        self.latest_epoch()
-            .and_then(|latest| latest.checked_sub(epoch))
-            .and_then(|index| self.0.get(index as usize).map(|item| &item.entry))
+        let index = self.latest_epoch()?.checked_sub(epoch)?;
+        match self.0.get(index as usize) {
+            Some(item) if item.epoch == epoch => Some(&item.entry),
+            _ => self.search(epoch),
+        }
+    }
+
+    // `add` accepts any epoch, so the history can have gaps. An entry is then
+    // closer to the front than its distance from the latest epoch.
+    #[cold]
+    fn search(&self, epoch: Epoch) -> Option<&StakeHistoryEntry> {
+        if epoch < self.last()?.epoch {
+            return None;
+        }
+        self.binary_search_by(|probe| epoch.cmp(&probe.epoch))
+            .ok()
+            .map(|index| &self.0[index].entry)
     }
 
     pub fn add(&mut self, epoch: Epoch, entry: StakeHistoryEntry) {
@@ -253,6 +267,25 @@ mod tests {
             );
         }
         assert_eq!(stake_history.get(current_epoch), None);
+    }
+
+    #[test]
+    fn test_stake_history_with_gaps() {
+        let mut stake_history = StakeHistory::default();
+        assert_eq!(stake_history.get(0), None);
+
+        let epochs = [2, 3, 4, 7, 12, 13];
+        for epoch in epochs {
+            stake_history.add(epoch, StakeHistoryEntry::with_effective(epoch));
+        }
+
+        for epoch in 0..20 {
+            let expected = epochs
+                .contains(&epoch)
+                .then(|| StakeHistoryEntry::with_effective(epoch));
+            assert_eq!(stake_history.get(epoch), expected.as_ref());
+            assert_eq!(stake_history.get_entry(epoch), expected);
+        }
     }
 
     /// Deployed accounts fix the layout to a length prefix followed by packed
