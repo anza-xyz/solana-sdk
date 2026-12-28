@@ -3353,6 +3353,7 @@ dependencies = [
  "solana-keypair",
  "solana-signature",
  "solana-signer",
+ "static_assertions",
  "subtle",
  "tempfile",
  "thiserror 2.0.19",
