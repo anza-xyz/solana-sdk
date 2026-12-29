@@ -6,18 +6,18 @@ use serde_derive::{Deserialize, Serialize};
 use solana_frozen_abi_macro::{frozen_abi, StableAbi, StableAbiSample};
 #[cfg(feature = "wincode")]
 use wincode::{SchemaRead, SchemaWrite};
-#[cfg(any(feature = "bincode", feature = "wincode"))]
-use {
-    crate::program::id,
-    solana_instruction::{AccountMeta, Instruction},
-    solana_sdk_ids::{system_program, sysvar},
-};
 use {
     crate::state::{
         RegisterMlDsa44PubkeyArgs, VoteAuthorize, VoteAuthorizeCheckedWithSeedArgs,
         VoteAuthorizeWithSeedArgs, VoteInit, VoteInitV2, VoteStateV4,
     },
     solana_pubkey::Pubkey,
+};
+#[cfg(any(feature = "bincode", feature = "wincode"))]
+use {
+    crate::{program::id, state::ML_DSA_44_PDA_SEED},
+    solana_instruction::{AccountMeta, Instruction},
+    solana_sdk_ids::{system_program, sysvar},
 };
 
 #[repr(u8)]
@@ -620,10 +620,7 @@ pub fn update_location(
 /// Derives the registration PDA and bump for a vote account's finalization key.
 #[cfg(any(feature = "bincode", feature = "wincode"))]
 pub fn derive_ml_dsa_44_pubkey_address(vote_pubkey: &Pubkey) -> (Pubkey, u8) {
-    Pubkey::find_program_address(
-        &[vote_pubkey.as_ref(), b"pq_finalization_vote_pubkey"],
-        &id(),
-    )
+    Pubkey::find_program_address(&[vote_pubkey.as_ref(), ML_DSA_44_PDA_SEED], &id())
 }
 
 #[cfg(any(feature = "bincode", feature = "wincode"))]
@@ -688,7 +685,7 @@ pub fn withdraw(
 
 #[cfg(all(test, feature = "bincode"))]
 mod tests {
-    use super::*;
+    use {super::*, crate::state::ML_DSA_44_REGISTRATION_INSTRUCTION_TAG};
 
     fn registration_args() -> RegisterMlDsa44PubkeyArgs {
         RegisterMlDsa44PubkeyArgs {
@@ -758,7 +755,7 @@ mod tests {
             (VoteInstruction::UpdateLocation { x: 0, y: 0, z: 0 }, 20),
             (
                 VoteInstruction::RegisterMlDsa44Pubkey(Box::new(registration_args())),
-                21,
+                u32::from_le_bytes(ML_DSA_44_REGISTRATION_INSTRUCTION_TAG),
             ),
             (VoteInstruction::UnregisterMlDsa44Pubkey, 22),
         ] {
@@ -779,7 +776,7 @@ mod tests {
         let mut data =
             register_ml_dsa_44_pubkey(&vote, &withdrawer, &withdrawer, registration_args()).data;
         assert_eq!(data.len(), 3736);
-        assert_eq!(data[..4], 21u32.to_le_bytes());
+        assert_eq!(data[..4], ML_DSA_44_REGISTRATION_INSTRUCTION_TAG);
         assert_eq!(data[4..1316], [1; 1312]);
         assert_eq!(data[1316..], [2; 2420]);
 
@@ -807,8 +804,7 @@ mod tests {
     fn test_ml_dsa_44_pubkey_accounts() {
         let vote = Pubkey::new_unique();
         let withdrawer = Pubkey::new_unique();
-        let (pda, _) =
-            Pubkey::find_program_address(&[vote.as_ref(), b"pq_finalization_vote_pubkey"], &id());
+        let (pda, _) = Pubkey::find_program_address(&[vote.as_ref(), ML_DSA_44_PDA_SEED], &id());
 
         for payer in [Pubkey::new_unique(), withdrawer] {
             let register =
