@@ -104,7 +104,7 @@ fn toml_value_codegen(value: &Value) -> proc_macro2::TokenStream {
         Value::Boolean(b) => quote! {{ #b }},
         Value::Array(a) => toml_array_codegen(a),
         Value::Datetime(d) => {
-            let date_str = toml::ser::to_string(d).unwrap();
+            let date_str = d.to_string();
             quote! {{
                 #date_str
             }}
@@ -267,5 +267,21 @@ mod tests {
                 .unwrap(),
             &toml_datetime
         );
+    }
+
+    #[test]
+    fn package_metadata_datetime_codegen() {
+        for datetime in [
+            "1979-05-27T07:32:00Z",
+            "1979-05-27T07:32:00",
+            "1979-05-27",
+            "07:32:00",
+        ] {
+            let value = Value::Datetime(toml::value::Datetime::from_str(datetime).unwrap());
+            assert_eq!(
+                toml_value_codegen(&value).to_string(),
+                quote! {{ #datetime }}.to_string()
+            );
+        }
     }
 }
