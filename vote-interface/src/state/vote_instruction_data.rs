@@ -119,6 +119,12 @@ pub struct VoteAuthorizeCheckedWithSeedArgs {
 
 pub const ML_DSA_44_PUBLIC_KEY_SIZE: usize = 1312;
 pub const ML_DSA_44_SIGNATURE_SIZE: usize = 2420;
+/// Seed paired with the vote account address to derive the registration PDA.
+pub const ML_DSA_44_PDA_SEED: &[u8] = b"pq_finalization_vote_pubkey";
+/// Prefix of the registration PDA's account data.
+pub const ML_DSA_44_REGISTRATION_TAG: &[u8; 4] = b"PQF1";
+/// Little-endian wire index of the `RegisterMlDsa44Pubkey` instruction.
+pub const ML_DSA_44_REGISTRATION_INSTRUCTION_TAG: [u8; 4] = 21u32.to_le_bytes();
 
 /// Registration data for a post-quantum finalization key (SIMD-0772).
 #[cfg_attr(feature = "serde", cfg_eval::cfg_eval, serde_as)]
