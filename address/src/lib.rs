@@ -16,6 +16,11 @@ pub mod error;
 mod hasher;
 #[cfg(any(feature = "curve25519", feature = "syscalls"))]
 pub mod syscalls;
+#[cfg(any(
+    feature = "curve25519",
+    all(feature = "sha2", any(target_os = "solana", target_arch = "bpf"))
+))]
+mod typed;
 
 #[cfg(feature = "sha2")]
 use crate::error::AddressError;
@@ -68,6 +73,8 @@ pub static PDA_MARKER: &[u8; 21] = b"ProgramDerivedAddress";
 /// Marker used to find program derived addresses (PDAs).
 #[cfg(not(target_arch = "bpf"))]
 pub const PDA_MARKER: &[u8; 21] = b"ProgramDerivedAddress";
+/// Seed prefix for SIMD-0759 typed signer addresses.
+pub const TYPED_SIGNER_SEED: &[u8] = b"typed-signer";
 
 /// The address of a [Solana account][acc].
 ///

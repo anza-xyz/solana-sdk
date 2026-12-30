@@ -21,18 +21,22 @@ seed-derivable = ["dep:solana-derivation-path", "dep:solana-seed-derivable"]
 [dependencies]
 five8 = { workspace = true }
 five8_core = { workspace = true }  # needed to force five8 to use the newest version with `core::error::Error` support
+ml-dsa = { workspace = true }
 rand = { workspace = true }
-solana-address = { workspace = true, features = ["decode"] }
+serde = { workspace = true }
+serde_derive = { workspace = true }
+serde_json = { workspace = true }
+solana-address = { workspace = true, features = ["curve25519", "decode"] }
 solana-derivation-path = { workspace = true, optional = true }
 solana-ed25519 = { workspace = true }
 solana-seed-derivable = { workspace = true, optional = true }
 solana-seed-phrase = { workspace = true }
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
 solana-signature = { workspace = true, features = ["std", "verify"] }
 solana-signer = { workspace = true, features = ["std"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
 solana-keypair = { path = ".", features = ["seed-derivable"] }
 static_assertions = { workspace = true }
 tiny-bip39 = { workspace = true }

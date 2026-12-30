@@ -1,4 +1,4 @@
-//! 64-byte signature type.
+//! Ed25519 and typed transaction signatures.
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(feature = "frozen-abi", feature(min_specialization))]
@@ -26,6 +26,10 @@ use {
 };
 
 pub mod error;
+#[cfg(feature = "alloc")]
+pub mod typed;
+#[cfg(feature = "alloc")]
+pub use typed::TypedSignature;
 
 /// Number of bytes in a signature
 pub const SIGNATURE_BYTES: usize = 64;

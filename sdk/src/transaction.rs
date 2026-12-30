@@ -8,6 +8,7 @@ pub use solana_transaction::{
     },
     Transaction, TransactionVerificationMode,
 };
+pub use solana_transaction::{v2, versioned::AnyTransaction};
 #[deprecated(since = "2.2.0", note = "Use solana_transaction_error crate instead")]
 pub use solana_transaction_error::{
     AddressLoaderError, SanitizeMessageError, TransactionError, TransactionResult as Result,

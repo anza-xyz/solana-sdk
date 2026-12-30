@@ -2,8 +2,8 @@
 pub use solana_signer::PresignerError;
 use {
     solana_pubkey::Pubkey,
-    solana_signature::Signature,
-    solana_signer::{Signer, SignerError},
+    solana_signature::{typed::TypedSignature, Signature},
+    solana_signer::{Signer, SignerError, TypedSigner},
 };
 
 /// A `Signer` implementation that represents a `Signature` that has been
@@ -52,9 +52,60 @@ where
     }
 }
 
+/// An externally produced v2 signature, verified against both the expected
+/// account address and signing payload before use.
+#[derive(Clone, Debug)]
+pub struct TypedPresigner {
+    address: Pubkey,
+    signature: TypedSignature,
+}
+
+impl TypedPresigner {
+    pub fn new(address: Pubkey, signature: TypedSignature) -> Self {
+        Self { address, signature }
+    }
+
+    pub fn address(&self) -> Pubkey {
+        self.address
+    }
+
+    pub fn signature(&self) -> &TypedSignature {
+        &self.signature
+    }
+}
+
+impl TypedSigner for TypedPresigner {
+    fn try_address(&self) -> Result<Pubkey, SignerError> {
+        Ok(self.address)
+    }
+
+    fn try_sign_typed_message(&self, message: &[u8]) -> Result<TypedSignature, SignerError> {
+        if self.signature.verify(&self.address, message) {
+            Ok(self.signature.clone())
+        } else {
+            Err(PresignerError::VerificationFailure.into())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use {super::*, solana_keypair::keypair_from_seed};
+    use {
+        super::*,
+        solana_keypair::{keypair_from_seed, MlDsa44Keypair},
+    };
+
+    #[test]
+    fn test_typed_presigner() {
+        let keypair = MlDsa44Keypair::from_seed(&[7u8; 32]).unwrap();
+        let data = b"typed-presigner-message";
+        let sig = keypair.try_sign_typed_message(data).unwrap();
+
+        let presigner = TypedPresigner::new(keypair.address(), sig.clone());
+        assert_eq!(presigner.try_address().unwrap(), keypair.address());
+        assert_eq!(presigner.try_sign_typed_message(data).unwrap(), sig);
+        assert!(presigner.try_sign_typed_message(b"other").is_err());
+    }
 
     #[test]
     fn test_presigner() {

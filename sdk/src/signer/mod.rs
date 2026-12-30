@@ -6,5 +6,6 @@ pub use solana_seed_derivable::SeedDerivable;
 #[deprecated(since = "2.2.0", note = "Use `solana-signer` crate instead")]
 pub use solana_signer::{
     null_signer, signers, unique_signers, EncodableKey, EncodableKeypair, Signer, SignerError,
+    TypedSigner,
 };
 pub mod keypair;

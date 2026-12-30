@@ -26,6 +26,29 @@ use {
 pub mod null_signer;
 pub mod signers;
 
+/// A v2 signer whose account address may be derived from its scheme and public key.
+pub trait TypedSigner {
+    fn try_address(&self) -> Result<Pubkey, SignerError>;
+    fn try_sign_typed_message(
+        &self,
+        message: &[u8],
+    ) -> Result<solana_signature::TypedSignature, SignerError>;
+}
+
+impl<T: Signer + ?Sized> TypedSigner for T {
+    fn try_address(&self) -> Result<Pubkey, SignerError> {
+        self.try_pubkey()
+    }
+
+    fn try_sign_typed_message(
+        &self,
+        message: &[u8],
+    ) -> Result<solana_signature::TypedSignature, SignerError> {
+        self.try_sign_message(message)
+            .map(solana_signature::TypedSignature::Ed25519)
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PresignerError {

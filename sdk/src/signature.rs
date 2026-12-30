@@ -9,5 +9,5 @@
 pub use solana_keypair::signable::Signable;
 pub use {
     crate::signer::{keypair::*, null_signer::*, presigner::*, *},
-    solana_signature::{ParseSignatureError, Signature, SIGNATURE_BYTES},
+    solana_signature::{typed, ParseSignatureError, Signature, TypedSignature, SIGNATURE_BYTES},
 };
