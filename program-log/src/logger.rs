@@ -13,6 +13,39 @@ const TRUNCATED: u8 = b'@';
 /// An uninitialized byte.
 const UNINIT_BYTE: MaybeUninit<u8> = MaybeUninit::uninit();
 
+/// Mark a log message as truncated by replacing the character that ends at
+/// `last` with `TRUNCATED`.
+///
+/// When `last` is part of a multi-byte UTF-8 character, all bytes of the
+/// character up to `last` are replaced, so the message never ends with a
+/// partial character and its length does not change.
+///
+/// # Safety
+///
+/// `last` must be within the bounds of `buffer` and all bytes of `buffer` up
+/// to and including `last` must be initialized.
+#[inline(always)]
+unsafe fn write_truncated(buffer: &mut [MaybeUninit<u8>], mut last: usize) {
+    loop {
+        // SAFETY: the caller guarantees that `last` is within bounds and that
+        // the bytes up to it are initialized; `last` is only decremented when
+        // it is greater than zero.
+        let is_continuation = unsafe {
+            let byte = buffer.get_unchecked_mut(last);
+            // UTF-8 continuation bytes have the form `0b10xx_xxxx`.
+            let is_continuation = byte.assume_init() & 0b1100_0000 == 0b1000_0000;
+            byte.write(TRUNCATED);
+            is_continuation
+        };
+
+        if !is_continuation || last == 0 {
+            break;
+        }
+
+        last -= 1;
+    }
+}
+
 /// Logger to efficiently format log messages.
 ///
 /// The logger is a fixed size buffer that can be used to format log messages
@@ -55,14 +88,15 @@ impl<const BUFFER: usize> Logger<BUFFER> {
     }
 
     /// Append a value to the logger with formatting arguments.
-    #[inline]
+    // Always inlined so the lookup of constant `args` is resolved at compile time.
+    #[inline(always)]
     pub fn append_with_args<T: Log>(&mut self, value: T, args: &[Argument]) -> &mut Self {
         if self.is_full() {
             if BUFFER > 0 {
-                // SAFETY: the buffer is checked to be full.
+                // SAFETY: the buffer is checked to be full, so all its bytes
+                // are initialized.
                 unsafe {
-                    let last = self.buffer.get_unchecked_mut(BUFFER - 1);
-                    last.write(TRUNCATED);
+                    write_truncated(&mut self.buffer, BUFFER - 1);
                 }
             }
         } else {
@@ -427,9 +461,10 @@ unsafe impl Log for &str {
 
         match buffer.len() - offset {
             0 => {
-                // SAFETY: the buffer is guaranteed to be within `offset` bounds.
+                // SAFETY: the buffer is guaranteed to be within `offset` bounds
+                // and `offset` bytes have been written to it.
                 unsafe {
-                    buffer.get_unchecked_mut(offset - 1).write(TRUNCATED);
+                    write_truncated(buffer, offset - 1);
                 }
             }
             _ => {
@@ -518,13 +553,20 @@ unsafe impl Log for &str {
                 // In this case, the characters from the start or end of the string are copied to
                 // the buffer together with the `TRUNCATED_SLICE`.
                 else if max_length > TRUNCATED_SLICE.len() {
-                    // Number of characters that can be copied to the buffer.
-                    let length = max_length - TRUNCATED_SLICE.len();
+                    // Number of bytes that can be copied to the buffer. This is reduced
+                    // if needed so the `str` is not cut in the middle of a character.
+                    let mut length = max_length - TRUNCATED_SLICE.len();
                     // SAFETY: the `ptr` is always within `length` bounds.
                     unsafe {
                         let (offset, source, destination) = if truncate_end == Some(true) {
+                            while !self.is_char_boundary(length) {
+                                length -= 1;
+                            }
                             (length, self.as_ptr(), ptr)
                         } else {
+                            while !self.is_char_boundary(self.len() - length) {
+                                length -= 1;
+                            }
                             (
                                 0,
                                 self.as_ptr().add(self.len() - length),
@@ -556,10 +598,10 @@ unsafe impl Log for &str {
 
             // There might not have been space for all the value.
             if truncated {
-                // SAFETY: the `destination` is always within `length_to_write` bounds.
+                // SAFETY: `length_to_write` bytes have been copied to the start of the
+                // buffer.
                 unsafe {
-                    let last = buffer.get_unchecked_mut(length_to_write - 1);
-                    last.write(TRUNCATED);
+                    write_truncated(buffer, length_to_write - 1);
                 }
             }
         }
@@ -604,11 +646,7 @@ macro_rules! impl_log_for_slice {
 
             for value in self.iter() {
                 if offset >= length {
-                    // SAFETY: the buffer is checked to be non-empty and the `length`
-                    // represents the buffer length.
-                    unsafe {
-                        buffer.get_unchecked_mut(length - 1).write(TRUNCATED);
-                    }
+                    // The buffer is full, so it will be marked as truncated below.
                     offset = length;
                     break;
                 }
@@ -626,8 +664,14 @@ macro_rules! impl_log_for_slice {
                                 buffer.get_unchecked_mut(offset).write(b',');
                             }
                         }
-                        // The last character (`length - 1`) will be set to `TRUNCATED`
+                        // The last character (`length - 1`) is set to `TRUNCATED`
                         // indicating that the value was truncated.
+                        //
+                        // SAFETY: the buffer is checked to be non-empty and the `length`
+                        // represents the buffer length.
+                        unsafe {
+                            buffer.get_unchecked_mut(length - 1).write(TRUNCATED);
+                        }
                         offset = length;
 
                         break;
@@ -654,10 +698,11 @@ macro_rules! impl_log_for_slice {
             } else {
                 // No space for the closing bracket.
                 //
-                // SAFETY: the buffer is checked to be non-empty and the `length`
-                // represents the buffer length.
+                // SAFETY: the buffer is checked to be non-empty, the `length`
+                // represents the buffer length and all its bytes are initialized
+                // since the `offset` reached the end of the buffer.
                 unsafe {
-                    buffer.get_unchecked_mut(length - 1).write(TRUNCATED);
+                    write_truncated(buffer, length - 1);
                 }
             }
 
