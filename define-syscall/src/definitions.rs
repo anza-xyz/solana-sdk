@@ -43,7 +43,15 @@ define_syscalls! {
     fn sol_alt_bn128_compression(op: u64, input: *const u8, input_size: u64, result: *mut u8) -> u64;
     fn sol_get_sysvar(sysvar_id_addr: *const u8, result: *mut u8, offset: u64, length: u64) -> u64;
     fn sol_get_epoch_stake(vote_address: *const u8) -> u64;
-    fn sol_get_leader(result: *mut u8) -> u64;
+
+    // `result` points to an array of `max_len` entries, each containing:
+    // - `identity` (`[u8; 32]`): leader's identity address
+    // - `vote` (`[u8; 32]`): leader's vote account address
+    //
+    // Returns the number of leaders, which can be larger than `max_len`.
+    fn sol_get_leaders(result: *mut u8, max_len: u64) -> u64;
+    #[deprecated(since = "5.5.0", note = "Never activated, SIMD-0558 replaced it with `sol_get_leaders`")] fn sol_get_leader(result: *mut u8) -> u64;
+
     fn sol_panic_(filename: *const u8, filename_len: u64, line: u64, column: u64) -> !;
     fn abort() -> !;
 
