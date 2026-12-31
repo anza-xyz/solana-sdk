@@ -1011,7 +1011,10 @@ impl Transaction {
     ///
     /// # Errors
     ///
-    /// Returns an error if signing fails.
+    /// Returns an error if signing fails, if a position has no slot in
+    /// [`signatures`], or if there are fewer keypairs than positions.
+    ///
+    /// [`signatures`]: Transaction::signatures
     #[cfg(feature = "wincode")]
     pub fn try_partial_sign_unchecked<T: Signers + ?Sized>(
         &mut self,
@@ -1019,6 +1022,13 @@ impl Transaction {
         positions: Vec<usize>,
         recent_blockhash: Hash,
     ) -> Result<(), SignerError> {
+        if positions
+            .iter()
+            .any(|&position| position >= self.signatures.len())
+        {
+            return Err(SignerError::InvalidInput("invalid signatures".into()));
+        }
+
         // if you change the blockhash, you're re-signing...
         if recent_blockhash != self.message.recent_blockhash {
             self.message.recent_blockhash = recent_blockhash;
@@ -1028,8 +1038,11 @@ impl Transaction {
         }
 
         let signatures = keypairs.try_sign_message(&self.message_data())?;
-        for i in 0..positions.len() {
-            self.signatures[positions[i]] = signatures[i];
+        if signatures.len() < positions.len() {
+            return Err(SignerError::InvalidInput("invalid keypairs".into()));
+        }
+        for (position, signature) in positions.into_iter().zip(signatures) {
+            self.signatures[position] = signature;
         }
         Ok(())
     }
@@ -1503,6 +1516,42 @@ mod tests {
         assert!(!tx.is_signed());
         tx.partial_sign(&[&keypair0, &keypair2], hash);
         assert!(tx.is_signed());
+    }
+
+    #[test]
+    fn test_try_partial_sign_without_signature_slot() {
+        let keypair0 = Keypair::new();
+        let keypair1 = Keypair::new();
+        let ix = Instruction::new_with_bincode(
+            Address::default(),
+            &0,
+            vec![AccountMeta::new(keypair1.pubkey(), true)],
+        );
+        let message = Message::new(&[ix], Some(&keypair0.pubkey()));
+        let mut tx = Transaction::new_unsigned(message);
+        tx.signatures.truncate(1);
+        let unchanged = tx.clone();
+        let invalid = Err(SignerError::InvalidInput("invalid signatures".into()));
+
+        assert_eq!(tx.try_partial_sign(&[&keypair1], hash(&[1])), invalid);
+        assert_eq!(
+            tx.try_partial_sign_unchecked(&[&keypair0], vec![0, 1], hash(&[1])),
+            invalid
+        );
+        assert_eq!(tx, unchanged);
+
+        // More positions than keypairs.
+        tx.signatures.push(Signature::default());
+        assert_eq!(
+            tx.try_partial_sign_unchecked(&[&keypair0], vec![0, 1], Hash::default()),
+            Err(SignerError::InvalidInput("invalid keypairs".into()))
+        );
+        assert!(!tx.is_signed());
+        tx.signatures.truncate(1);
+
+        // A signer whose slot exists can still sign.
+        tx.try_partial_sign(&[&keypair0], Hash::default()).unwrap();
+        assert_ne!(tx.signatures[0], Signature::default());
     }
 
     #[test]
