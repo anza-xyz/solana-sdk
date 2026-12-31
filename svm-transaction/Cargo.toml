@@ -20,8 +20,8 @@ solana-hash = { workspace = true }
 solana-message = { workspace = true }
 solana-pubkey = { workspace = true }
 solana-sdk-ids = { workspace = true }
-solana-signature = { workspace = true }
 solana-transaction = { workspace = true, features = ["std"] }
+solana-typed-signature = { workspace = true }
 
 [dev-dependencies]
 solana-message = { workspace = true, features = ["wincode"] }

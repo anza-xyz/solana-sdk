@@ -16,6 +16,7 @@ impl SVMStaticMessage for SanitizedMessage {
             SanitizedMessage::Legacy(_) => TransactionVersion::LEGACY,
             SanitizedMessage::V0(_) => TransactionVersion::Number(0),
             SanitizedMessage::V1(_) => TransactionVersion::Number(1),
+            SanitizedMessage::V2(_) => TransactionVersion::Number(2),
         }
     }
 

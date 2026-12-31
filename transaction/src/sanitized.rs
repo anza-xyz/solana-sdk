@@ -10,8 +10,8 @@ use {
         AddressLoader, LegacyMessage, SanitizedMessage, SanitizedVersionedMessage,
         VersionedMessage,
     },
-    solana_signature::Signature,
     solana_transaction_error::{TransactionError, TransactionResult},
+    solana_typed_signature::TypedSignature,
     std::collections::HashSet,
 };
 #[cfg(feature = "blake3")]
@@ -27,7 +27,7 @@ pub const MAX_TX_ACCOUNT_LOCKS: usize = 128;
 pub struct SanitizedTransaction {
     message: SanitizedMessage,
     message_hash: Hash,
-    signatures: Vec<Signature>,
+    signatures: Vec<TypedSignature>,
 }
 
 /// Set of accounts that must be locked for safe transaction processing
@@ -80,6 +80,9 @@ impl SanitizedTransaction {
             VersionedMessage::V1(message) => {
                 SanitizedMessage::V1(CachedMessage::new(message, reserved_account_keys))
             }
+            VersionedMessage::V2(message) => {
+                SanitizedMessage::V2(CachedMessage::new(message, reserved_account_keys))
+            }
         };
 
         Ok(Self {
@@ -126,7 +129,11 @@ impl SanitizedTransaction {
                 tx.message,
                 reserved_account_keys,
             )),
-            signatures: tx.signatures,
+            signatures: tx
+                .signatures
+                .into_iter()
+                .map(TypedSignature::Ed25519)
+                .collect(),
         })
     }
 
@@ -142,12 +149,16 @@ impl SanitizedTransaction {
     pub fn try_new_from_fields(
         message: SanitizedMessage,
         message_hash: Hash,
-        signatures: Vec<Signature>,
+        signatures: Vec<TypedSignature>,
     ) -> TransactionResult<Self> {
         VersionedTransaction::sanitize_signatures_inner(
             usize::from(message.header().num_required_signatures),
             message.static_account_keys().len(),
             signatures.len(),
+        )?;
+        crate::versioned::sanitize_signature_schemes(
+            matches!(message, SanitizedMessage::V2(_)),
+            &signatures,
         )?;
 
         Ok(Self {
@@ -164,12 +175,12 @@ impl SanitizedTransaction {
     /// Sanitized transactions must have at least one signature because the
     /// number of signatures must be greater than or equal to the message header
     /// value `num_required_signatures` which must be greater than 0 itself.
-    pub fn signature(&self) -> &Signature {
+    pub fn signature(&self) -> &TypedSignature {
         &self.signatures[0]
     }
 
     /// Return the list of signatures for this transaction
-    pub fn signatures(&self) -> &[Signature] {
+    pub fn signatures(&self) -> &[TypedSignature] {
         &self.signatures
     }
 
@@ -198,6 +209,10 @@ impl SanitizedTransaction {
             },
             SanitizedMessage::V1(sanitized_msg) => VersionedTransaction {
                 message: VersionedMessage::V1(v1::Message::clone(&sanitized_msg.message)),
+                signatures,
+            },
+            SanitizedMessage::V2(sanitized_msg) => VersionedTransaction {
+                message: VersionedMessage::V2(v1::Message::clone(&sanitized_msg.message)),
                 signatures,
             },
         }
@@ -238,7 +253,9 @@ impl SanitizedTransaction {
     /// Return the list of addresses loaded from on-chain address lookup tables
     pub fn get_loaded_addresses(&self) -> LoadedAddresses {
         match &self.message {
-            SanitizedMessage::Legacy(_) | SanitizedMessage::V1(_) => LoadedAddresses::default(),
+            SanitizedMessage::Legacy(_) | SanitizedMessage::V1(_) | SanitizedMessage::V2(_) => {
+                LoadedAddresses::default()
+            }
             SanitizedMessage::V0(message) => LoadedAddresses::clone(&message.loaded_addresses),
         }
     }
@@ -250,6 +267,7 @@ impl SanitizedTransaction {
             SanitizedMessage::Legacy(legacy_message) => legacy_message.message.serialize(),
             SanitizedMessage::V0(loaded_msg) => loaded_msg.message.serialize(),
             SanitizedMessage::V1(cached_msg) => cached_msg.message.serialize(),
+            SanitizedMessage::V2(cached_msg) => solana_message::v2::serialize(&cached_msg.message),
         }
     }
 
@@ -257,7 +275,7 @@ impl SanitizedTransaction {
     /// Verify the transaction signatures
     pub fn verify(&self) -> TransactionResult<()> {
         let message_bytes = self.message_data();
-        crate::verify_signatures(
+        crate::verify_typed_signatures(
             &self.signatures,
             self.message.static_account_keys(),
             &message_bytes,
@@ -279,10 +297,7 @@ impl SanitizedTransaction {
     }
 
     #[cfg(feature = "dev-context-only-utils")]
-    pub fn new_for_tests(
-        message: SanitizedMessage,
-        signatures: Vec<Signature>,
-    ) -> SanitizedTransaction {
+    pub fn new_for_tests(message: SanitizedMessage, signatures: Vec<TypedSignature>) -> Self {
         SanitizedTransaction {
             message,
             message_hash: Hash::new_unique(),
@@ -327,25 +342,21 @@ mod tests {
         assert!(SanitizedTransaction::try_new_from_fields(
             legacy_message.clone(),
             Hash::new_unique(),
-            vec![],
+            Vec::new(),
         )
         .is_err());
         // Too many signatures
         assert!(SanitizedTransaction::try_new_from_fields(
             legacy_message.clone(),
             Hash::new_unique(),
-            vec![
-                Signature::default(),
-                Signature::default(),
-                Signature::default()
-            ],
+            vec![TypedSignature::default(); 3],
         )
         .is_err());
         // Correct number of signatures.
         assert!(SanitizedTransaction::try_new_from_fields(
             legacy_message,
             Hash::new_unique(),
-            vec![Signature::default(), Signature::default()]
+            vec![TypedSignature::default(); 2]
         )
         .is_ok());
     }

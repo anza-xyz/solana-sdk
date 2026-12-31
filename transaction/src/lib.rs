@@ -137,6 +137,7 @@ pub use {
     solana_message::{compiled_instruction::CompiledInstruction, Message, VersionedMessage},
     solana_signature::Signature,
     solana_transaction_error::{TransactionError, TransactionResult},
+    solana_typed_signature::TypedSignature,
 };
 #[cfg(feature = "wincode")]
 pub use {
@@ -162,6 +163,26 @@ fn verify_signatures(
         .iter()
         .zip(account_keys)
         .any(|(signature, pubkey)| !signature.verify(pubkey.as_ref(), message_bytes))
+    {
+        Err(TransactionError::SignatureFailure)
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(feature = "verify")]
+/// Verifies each typed signature against its corresponding account key.
+///
+/// Callers must first ensure that signature and account-key counts are sanitized.
+fn verify_typed_signatures(
+    signatures: &[TypedSignature],
+    account_keys: &[Address],
+    message_bytes: &[u8],
+) -> TransactionResult<()> {
+    if signatures
+        .iter()
+        .zip(account_keys)
+        .any(|(signature, address)| !signature.verify(address, message_bytes))
     {
         Err(TransactionError::SignatureFailure)
     } else {
