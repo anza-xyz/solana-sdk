@@ -105,6 +105,7 @@ all_crate_dirs=(
   time-utils
   transaction
   transaction-error
+  typed-signature
   validator-exit
   vote-interface
   wincode-varint
