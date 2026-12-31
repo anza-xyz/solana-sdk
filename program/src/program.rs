@@ -177,27 +177,27 @@ pub fn check_type_assumptions() {
 
         // accounts
         assert_eq!(offset_of!(StableInstruction, accounts), 0);
-        let accounts_ptr = (instruction_addr) as *const *const AccountMeta;
+        let accounts_ptr = (instruction_addr) as *const u64;
         let accounts_cap = (instruction_addr + 8) as *const usize;
         let accounts_len = (instruction_addr + 16) as *const usize;
         unsafe {
             assert_eq!(*accounts_cap, 2);
             assert_eq!(*accounts_len, 2);
-            let account_meta_ptr = *accounts_ptr;
+            let account_meta_ptr = *accounts_ptr as *const AccountMeta;
             assert_eq!(*account_meta_ptr, account_meta1);
             assert_eq!(*(account_meta_ptr.offset(1)), account_meta2);
         }
 
         // data
         assert_eq!(offset_of!(StableInstruction, data), 24);
-        let data_ptr = (instruction_addr + 24) as *const *const [u8; 5];
+        let data_ptr = (instruction_addr + 24) as *const u64;
         let data_cap = (instruction_addr + 24 + 8) as *const usize;
         let data_len = (instruction_addr + 24 + 16) as *const usize;
         unsafe {
             assert_eq!(*data_cap, 5);
 
             assert_eq!(*data_len, 5);
-            let u8_ptr = *data_ptr;
+            let u8_ptr = *data_ptr as *const [u8; 5];
             assert_eq!(*u8_ptr, data[..]);
         }
     }
