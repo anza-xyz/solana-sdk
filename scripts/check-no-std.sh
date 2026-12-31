@@ -58,6 +58,7 @@ no_std_alloc_crates=(
   -p solana-instruction
   -p solana-instructions-sysvar
   -p solana-message
+  -p solana-ml-dsa-keypair
   -p solana-serialize-utils
   -p solana-signer
   -p solana-short-vec

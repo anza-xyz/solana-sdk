@@ -54,6 +54,7 @@ all_crate_dirs=(
   loader-v2-interface
   loader-v3-interface
   message
+  ml-dsa-keypair
   msg
   native-token
   nonce

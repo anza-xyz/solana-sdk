@@ -51,6 +51,7 @@ members = [
     "loader-v2-interface",
     "loader-v3-interface",
     "message",
+    "ml-dsa-keypair",
     "msg",
     "native-token",
     "nonce",
@@ -267,6 +268,7 @@ solana-keccak-hasher = { path = "keccak-hasher", version = "3.0.0" }
 solana-keypair = { path = "keypair", version = "4.0.0" }
 solana-last-restart-slot = { path = "last-restart-slot", version = "3.2.0" }
 solana-message = { path = "message", version = "6.0.0", default-features = false }
+solana-ml-dsa-keypair = { path = "ml-dsa-keypair", version = "0.1.0", default-features = false }
 solana-msg = { path = "msg", version = "3.0.0", default-features = false }
 solana-native-token = { path = "native-token", version = "3.0.0" }
 solana-nonce = { path = "nonce", version = "3.4.0" }
