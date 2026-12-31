@@ -22,5 +22,8 @@ serde = ["dep:serde", "dep:serde_derive"]
 serde = { workspace = true, optional = true }
 serde_derive = { workspace = true, optional = true }
 
+[dev-dependencies]
+serde_json = { workspace = true }
+
 [lints]
 workspace = true

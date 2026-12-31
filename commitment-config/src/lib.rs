@@ -20,6 +20,12 @@ impl CommitmentConfig {
         }
     }
 
+    pub const fn pq_finalized() -> Self {
+        Self {
+            commitment: CommitmentLevel::PqFinalized,
+        }
+    }
+
     pub const fn confirmed() -> Self {
         Self {
             commitment: CommitmentLevel::Confirmed,
@@ -44,6 +50,10 @@ impl CommitmentConfig {
         self.commitment == CommitmentLevel::Finalized
     }
 
+    pub fn is_pq_finalized(&self) -> bool {
+        self.commitment == CommitmentLevel::PqFinalized
+    }
+
     pub fn is_confirmed(&self) -> bool {
         self.commitment == CommitmentLevel::Confirmed
     }
@@ -53,7 +63,7 @@ impl CommitmentConfig {
     }
 
     pub fn is_at_least_confirmed(&self) -> bool {
-        self.is_confirmed() || self.is_finalized()
+        self.is_confirmed() || self.is_finalized() || self.is_pq_finalized()
     }
 }
 
@@ -91,6 +101,10 @@ pub enum CommitmentLevel {
     /// cluster.
     #[default]
     Finalized,
+
+    /// The highest rooted slot with post-quantum finality under SIMD-0772.
+    #[cfg_attr(feature = "serde", serde(alias = "PQFinalized"))]
+    PqFinalized,
 }
 
 impl FromStr for CommitmentLevel {
@@ -101,6 +115,7 @@ impl FromStr for CommitmentLevel {
             "processed" => Ok(CommitmentLevel::Processed),
             "confirmed" => Ok(CommitmentLevel::Confirmed),
             "finalized" => Ok(CommitmentLevel::Finalized),
+            "pqFinalized" | "PQFinalized" => Ok(CommitmentLevel::PqFinalized),
             _ => Err(ParseCommitmentLevelError::Invalid),
         }
     }
@@ -112,6 +127,7 @@ impl fmt::Display for CommitmentLevel {
             CommitmentLevel::Processed => "processed",
             CommitmentLevel::Confirmed => "confirmed",
             CommitmentLevel::Finalized => "finalized",
+            CommitmentLevel::PqFinalized => "pqFinalized",
         };
         write!(f, "{s}")
     }
