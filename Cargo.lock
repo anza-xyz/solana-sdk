@@ -3465,6 +3465,7 @@ version = "3.1.1"
 dependencies = [
  "serde",
  "serde_derive",
+ "serde_json",
 ]
 
 [[package]]
