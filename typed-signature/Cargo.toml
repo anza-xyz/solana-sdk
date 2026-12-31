@@ -1,0 +1,60 @@
+[package]
+name = "solana-typed-signature"
+description = "Solana typed transaction signatures"
+documentation = "https://docs.rs/solana-typed-signature"
+version = "0.1.0"
+rust-version = { workspace = true }
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu"]
+all-features = true
+rustdoc-args = ["--cfg=docsrs"]
+
+[features]
+curve25519 = [
+    "dep:solana-sdk-ids",
+    "dep:solana-sha256-hasher",
+    "solana-address/curve25519",
+]
+frozen-abi = [
+    "solana-frozen-abi-macro/frozen-abi",
+    "solana-frozen-abi/frozen-abi",
+    "solana-signature/frozen-abi",
+    "stable-abi",
+]
+stable-abi = [
+    "solana-frozen-abi-macro/stable-abi",
+    "solana-frozen-abi/stable-abi-wincode",
+    "solana-signature/stable-abi",
+    "wincode",
+]
+signer = ["dep:solana-signer"]
+verify = ["curve25519", "dep:ml-dsa", "solana-signature/verify"]
+wincode = ["dep:wincode", "solana-signature/wincode"]
+
+[dependencies]
+ml-dsa = { workspace = true, optional = true }
+solana-address = { workspace = true }
+solana-frozen-abi = { workspace = true, optional = true }
+solana-frozen-abi-macro = { workspace = true, optional = true }
+solana-sdk-ids = { workspace = true, optional = true }
+solana-sha256-hasher = { workspace = true, optional = true, features = ["sha2"] }
+solana-signature = { workspace = true }
+solana-signer = { workspace = true, optional = true }
+wincode = { workspace = true, optional = true, features = ["alloc"] }
+
+[dev-dependencies]
+ml-dsa = { workspace = true }
+solana-keypair = { workspace = true }
+solana-sdk-ids = { workspace = true }
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
+solana-signer = { workspace = true }
+solana-typed-signature = { path = ".", features = ["signer", "verify", "wincode"] }
+
+[lints]
+workspace = true

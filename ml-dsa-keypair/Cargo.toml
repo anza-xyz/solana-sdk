@@ -1,0 +1,40 @@
+[package]
+name = "solana-ml-dsa-keypair"
+description = "Concrete implementation of a Solana ML-DSA-44 typed signer"
+documentation = "https://docs.rs/solana-ml-dsa-keypair"
+version = "0.1.0"
+rust-version = { workspace = true }
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu"]
+all-features = true
+rustdoc-args = ["--cfg=docsrs"]
+
+[features]
+default = ["rand", "std"]
+rand = ["dep:rand"]
+std = ["solana-signature/std", "solana-signer/std"]
+
+[dependencies]
+five8 = { workspace = true }
+ml-dsa = { workspace = true, features = ["zeroize"] }
+rand = { workspace = true, optional = true }
+solana-address = { workspace = true }
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
+solana-signature = { workspace = true, features = ["alloc"] }
+solana-signer = { workspace = true }
+solana-typed-signature = { workspace = true, features = ["curve25519", "signer"] }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+solana-keypair = { workspace = true }
+solana-typed-signature = { workspace = true, features = ["verify"] }
+
+[lints]
+workspace = true

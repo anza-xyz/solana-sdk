@@ -1,14 +1,15 @@
 use {
-    crate::svm_transaction::SVMStaticTransaction, solana_signature::Signature,
+    crate::svm_transaction::SVMStaticTransaction,
     solana_transaction::versioned::sanitized::SanitizedVersionedTransaction,
+    solana_typed_signature::TypedSignature,
 };
 
 impl SVMStaticTransaction for SanitizedVersionedTransaction {
-    fn signature(&self) -> &Signature {
+    fn signature(&self) -> &TypedSignature {
         &SanitizedVersionedTransaction::signatures(self)[0]
     }
 
-    fn signatures(&self) -> &[Signature] {
+    fn signatures(&self) -> &[TypedSignature] {
         SanitizedVersionedTransaction::signatures(self)
     }
 }

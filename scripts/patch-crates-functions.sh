@@ -54,6 +54,7 @@ all_crate_dirs=(
   loader-v2-interface
   loader-v3-interface
   message
+  ml-dsa-keypair
   msg
   native-token
   nonce
@@ -105,6 +106,7 @@ all_crate_dirs=(
   time-utils
   transaction
   transaction-error
+  typed-signature
   validator-exit
   vote-interface
   wincode-varint

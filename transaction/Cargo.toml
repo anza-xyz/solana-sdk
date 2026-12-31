@@ -25,6 +25,7 @@ frozen-abi = [
     "solana-message/frozen-abi",
     "solana-signature/frozen-abi",
     "solana-transaction-error/frozen-abi",
+    "solana-typed-signature/frozen-abi",
     "stable-abi",
 ]
 stable-abi = [
@@ -33,6 +34,7 @@ stable-abi = [
     "solana-message/stable-abi",
     "solana-signature/stable-abi",
     "solana-transaction-error/stable-abi",
+    "solana-typed-signature/stable-abi",
 ]
 serde = [
     "dep:serde",
@@ -44,13 +46,15 @@ serde = [
     "solana-short-vec/serde",
 ]
 std = ["solana-message/std"]
-verify = ["blake3", "solana-signature/verify"]
+verify = ["blake3", "solana-signature/verify", "solana-typed-signature/verify"]
 wincode = [
     "dep:solana-signer",
     "dep:wincode",
     "solana-short-vec/wincode",
     "solana-message/wincode",
     "solana-signature/wincode",
+    "solana-typed-signature/signer",
+    "solana-typed-signature/wincode",
 ]
 
 [dependencies]
@@ -69,6 +73,7 @@ solana-short-vec = { workspace = true, optional = true }
 solana-signature = { workspace = true }
 solana-signer = { workspace = true, optional = true }
 solana-transaction-error = { workspace = true }
+solana-typed-signature = { workspace = true }
 wincode = { workspace = true, optional = true, features = ["alloc"] }
 
 [dev-dependencies]
@@ -80,6 +85,7 @@ solana-example-mocks = { path = "../example-mocks" }
 solana-hash = { workspace = true, features = ["atomic"] }
 solana-instruction = { workspace = true, features = ["borsh"] }
 solana-keypair = { workspace = true }
+solana-ml-dsa-keypair = { workspace = true, features = ["rand"] }
 solana-nonce = { workspace = true }
 solana-packet = { workspace = true }
 solana-presigner = { workspace = true }

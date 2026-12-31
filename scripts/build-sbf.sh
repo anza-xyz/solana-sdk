@@ -13,6 +13,7 @@ build_sbf_excludes=(
   --exclude solana-genesis-config
   --exclude solana-keypair
   --exclude solana-message
+  --exclude solana-ml-dsa-keypair
   --exclude solana-offchain-message
   --exclude solana-presigner
   --exclude solana-sdk-wasm-js
