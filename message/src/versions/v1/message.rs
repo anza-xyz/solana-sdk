@@ -376,12 +376,12 @@ impl Message {
         for instruction in &self.instructions {
             // program id must be in static accounts
             if usize::from(instruction.program_id_index) > max_account_index {
-                return Err(MessageError::InvalidInstructionAccountIndex);
+                return Err(MessageError::InvalidProgramIdIndex);
             }
 
             // program cannot be fee payer
             if instruction.program_id_index == 0 {
-                return Err(MessageError::InvalidInstructionAccountIndex);
+                return Err(MessageError::InvalidProgramIdIndex);
             }
 
             // instruction accounts count must fit in u8
@@ -1041,6 +1041,16 @@ mod tests {
         let mut message = create_test_message();
         message.instructions[0].program_id_index = 99;
         assert_eq!(message.sanitize(), Err(SanitizeError::IndexOutOfBounds));
+    }
+
+    #[test]
+    fn validate_reports_program_id_index_errors() {
+        // Out of bounds and fee payer
+        for program_id_index in [99, 0] {
+            let mut message = create_test_message();
+            message.instructions[0].program_id_index = program_id_index;
+            assert_eq!(message.validate(), Err(MessageError::InvalidProgramIdIndex));
+        }
     }
 
     #[test]
